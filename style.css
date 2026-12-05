@@ -176,11 +176,17 @@ label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
 .new-form { display: grid; gap: 12px; margin-top: 14px; }
 .guest-names { display: grid; gap: 12px; min-width: 0; padding: 0; border: 0; margin: 0; }
 #ingot-close, #ingot-profile-close { min-width: 44px; font-size: 23px; line-height: 1; }
+#ingot-compose .list-title { padding-right: 44px; }
+#ingot-close { position: absolute; inset: 4px 6px auto auto; border: 0; background: transparent; }
+#ingot-close:hover { background: var(--surface); }
 #ingot-java-rule { font-weight: 400; font-size: 12px; }
 #ingot-error, #ingot-profile-error { color: #a02b25; }
-.match-warning { border: 1px solid #cfd9e8; background: #f3f6fb; border-radius: 10px; padding: 12px; }
-.match-warning h3 { font-size: 15px; margin: 0; }
-.match-warning ul { padding-inline-start: 19px; margin-block: 8px; }
+.match-warning { display: grid; gap: 8px; }
+.match-warning h3 { color: #275488; font-size: 15px; margin: 0; }
+.match-list { max-block-size: 10rem; overflow-y: auto; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 9px 12px; }
+.match-warning ul { padding-inline-start: 19px; margin: 0; }
+.match-warning li + li { margin-block-start: 4px; }
+.match-list button { margin-top: 8px; }
 .match-warning li { overflow-wrap: anywhere; }
 .match-warning p { font-size: 13px; color: var(--muted); }
 

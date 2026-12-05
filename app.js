@@ -9,6 +9,7 @@ const dialog = find('#ingot-compose')
 const postButton = find('#ingot-open')
 const submitButton = find('#ingot-submit')
 const matchWarning = find('#ingot-match-warning')
+const moreMatches = find('#ingot-match-more')
 const loginButton = find('#ingot-auth')
 const profileButton = find('#ingot-profile-open')
 const profileDialog = find('#ingot-profile')
@@ -32,6 +33,7 @@ let activeView = 'all'
 let appliedFilters = emptyFilters
 let editingId = null
 let checkedDraft = null
+let matchPage = 1
 let saving = false
 let noticeTimer
 let session = { enabled: false, signedIn: false, profile: null, legacyCount: 0 }
@@ -245,16 +247,41 @@ function clearMatchWarning() {
   submitButton.textContent = editingId ? '저장' : '등록'
 }
 
-function showMatchWarning({ items, total }, key) {
-  checkedDraft = key
-  find('#ingot-match-rows').replaceChildren(...items.slice(0, 3).map(trade => {
+function appendMatchRows({ items, page, totalPages }) {
+  find('#ingot-match-rows').append(...items.map(trade => {
     const author = trade.displayName || trade.nickname
     return node('li', '', trade.give + ' → ' + trade.want + ' · Total ' + numberFormat.format(trade.amount) + ' · ' + author)
   }))
-  matchWarning.hidden = false
-  find('#ingot-match-heading').textContent = '조건이 맞는 교환글이 ' + total + '건 있어요.'
-  submitButton.textContent = '내 글도 등록'
+  matchPage = page
+  moreMatches.hidden = page >= totalPages
 }
+
+function showMatchWarning(matches, key) {
+  checkedDraft = key
+  find('#ingot-match-rows').replaceChildren()
+  appendMatchRows(matches)
+  matchWarning.hidden = false
+  find('#ingot-match-heading').textContent = '조건이 맞는 교환글이 ' + matches.total + '건 있어요.'
+}
+
+moreMatches.addEventListener('click', async () => {
+  const key = checkedDraft
+  if (!key || moreMatches.disabled) return
+  moreMatches.disabled = true
+  const params = new URLSearchParams(key)
+  params.set('page', matchPage + 1)
+  try {
+    const matches = await request('/trades/page?' + params)
+    // A response must still belong to this draft and advance the list.
+    if (checkedDraft !== key || !dialog.open) return
+    if (matches.page > matchPage) appendMatchRows(matches)
+    else moreMatches.hidden = true
+  } catch (error) {
+    if (checkedDraft === key) showFormError(error.message)
+  } finally {
+    moreMatches.disabled = false
+  }
+})
 
 function draft() {
   const amount = syncInputs(form, find('#ingot-quantity'))

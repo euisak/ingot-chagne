@@ -84,7 +84,7 @@
     <dialog id="ingot-compose" class="compose" aria-labelledby="ingot-compose-title">
       <div class="list-title">
         <h2 id="ingot-compose-title">Post</h2>
-        <button type="button" class="secondary" id="ingot-close" aria-label="닫기">×</button>
+        <button type="button" id="ingot-close" aria-label="닫기">×</button>
       </div>
 
       <form id="ingot-new" class="new-form">
@@ -112,8 +112,11 @@
         <p id="ingot-error" role="alert" hidden></p>
         <section class="match-warning" id="ingot-match-warning" aria-labelledby="ingot-match-heading" hidden>
           <h3 id="ingot-match-heading" role="status"></h3>
-          <ul id="ingot-match-rows"></ul>
-          <p>이 조건으로 내 글도 등록할 수 있어요.</p>
+          <div class="match-list" role="region" aria-label="조건이 맞는 교환글 목록" tabindex="0">
+            <ul id="ingot-match-rows"></ul>
+            <button type="button" id="ingot-match-more" hidden>더 보기</button>
+          </div>
+          <p>내 글을 올리려면 등록을 한 번 더 눌러 주세요.</p>
         </section>
         <button class="primary" type="submit" id="ingot-submit">등록</button>
       </form>
