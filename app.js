@@ -119,6 +119,11 @@ function tradeRow(trade) {
   const author = node('div', 'author')
   author.append(node('span', 'author-name', trade.displayName || trade.nickname))
   if (trade.mine) {
+    const menu = node('details', 'trade-menu')
+    // Sharing a name lets the browser keep only one row menu open at a time.
+    menu.setAttribute('name', 'trade-actions')
+    const toggle = node('summary', 'trade-menu-toggle', '⋮')
+    toggle.setAttribute('aria-label', '교환글 작업')
     const actions = node('div', 'trade-actions')
     for (const [action, label] of [['edit', '수정'], ['cancel', '등록 취소']]) {
       const button = node('button', 'secondary', label)
@@ -127,7 +132,8 @@ function tradeRow(trade) {
       button.dataset.id = trade.id
       actions.append(button)
     }
-    author.append(actions)
+    menu.append(toggle, actions)
+    author.append(menu)
   }
 
   const arrow = node('span', 'trade-arrow', '→')
@@ -350,6 +356,9 @@ results.addEventListener('click', async event => {
   if (!button) return
   const trade = trades.find(post => post.id === button.dataset.id)
   if (!trade?.mine) return
+  const menu = button.closest('.trade-menu')
+  menu.open = false
+  menu.querySelector('summary').focus()
   if (button.dataset.action === 'edit') {
     openForm(trade)
     return
@@ -365,6 +374,18 @@ results.addEventListener('click', async event => {
     button.disabled = false
     showNotice(error.message)
   }
+})
+
+document.addEventListener('click', event => {
+  const menu = results.querySelector('.trade-menu[open]')
+  if (menu && !menu.contains(event.target)) menu.open = false
+})
+results.addEventListener('keydown', event => {
+  const menu = event.target.closest('.trade-menu[open]')
+  if (event.key !== 'Escape' || !menu) return
+  event.preventDefault()
+  menu.open = false
+  menu.querySelector('summary').focus()
 })
 
 new ResizeObserver(centerArrows).observe(results)

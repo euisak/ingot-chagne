@@ -112,10 +112,36 @@ label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
 .trade-arrow { position: absolute; top: 50%; transform: translate(-50%, -50%); color: #777; font-size: 16px; line-height: 1; pointer-events: none; }
 .qty { font-weight: 650; font-variant-numeric: tabular-nums; }
 .total { display: block; font-size: 12px; font-weight: 400; }
-.author { overflow-wrap: anywhere; }
+.author { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .author-name { font-size: 13px; }
-.trade-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-.trade-actions button { padding: 3px 7px; min-height: 30px; font-size: 12px; }
+.trade-menu { position: relative; flex: none; }
+.trade-menu[open] { z-index: 1; }
+.trade-menu-toggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  border-radius: 9px;
+  list-style: none;
+  cursor: pointer;
+  font-size: 22px;
+  line-height: 1;
+}
+.trade-menu-toggle::-webkit-details-marker { display: none; }
+.trade-menu-toggle:hover, .trade-menu[open] .trade-menu-toggle { background: var(--surface); }
+.trade-actions {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  min-width: 112px;
+  padding: 4px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow: 0 3px 14px #0002;
+}
+.trade-actions button { display: block; width: 100%; min-height: 38px; border: 0; text-align: left; font-size: 13px; }
+.trade-actions button:hover { background: var(--surface); }
 .empty { display: flex; align-items: center; justify-content: center; min-height: 150px; padding: 20px; background: var(--surface); color: var(--muted); border-radius: 11px; text-align: center; }
 .notice {
   position: fixed;
@@ -151,5 +177,5 @@ label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
   .trade { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: 12px; }
   .trade-arrow { top: 24px; }
   .trade .author { text-align: right; }
-  .trade-actions { justify-content: end; }
+  .trade .author { justify-content: flex-end; }
 }
