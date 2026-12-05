@@ -124,8 +124,6 @@ label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
 .total { display: block; font-size: 12px; font-weight: 400; }
 .author { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .author-name { font-size: 13px; }
-.own-trade .author { justify-content: flex-start; flex-wrap: wrap; gap: 4px 7px; }
-.own-label { padding: 2px 6px; border-radius: 5px; background: #e2eaf5; color: #334963; font-size: 11px; font-weight: 650; white-space: nowrap; }
 .trade-menu { position: relative; flex: none; }
 .trade-menu[open] { z-index: 1; }
 .trade-menu-toggle {
@@ -192,5 +190,4 @@ label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
   .trade-arrow { top: 24px; }
   .trade .author { text-align: right; }
   .trade .author { justify-content: flex-end; }
-  .own-trade .author { justify-content: flex-end; }
 }

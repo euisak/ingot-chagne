@@ -115,7 +115,6 @@ function tradeRow(trade) {
 
   const author = node('div', 'author')
   author.append(node('span', 'author-name', trade.displayName || trade.nickname))
-  if (highlightOwnPost) author.append(node('span', 'own-label', '내 글'))
   if (activeView === 'mine' && trade.mine) {
     const menu = node('details', 'trade-menu')
     // Sharing a name lets the browser keep only one row menu open at a time.
