@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>띵타이쿤 주괴 교환소</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header><div class="wrap"><span class="brand">띵타이쿤 온라인</span><h1>주괴 교환소</h1><p>코룸, 리프톤, 세렌트 주괴를 같은 수량으로 교환해요.</p></div></header>
+<main class="wrap">
+<section>
+<h2>교환글 찾기</h2>
+<form id="search">
+<div class="pair">
+<label>내가 줄 주괴<select name="give" class="minerals"></select></label>
+<label>내가 받을 주괴<select name="want" class="minerals"></select></label>
+</div>
+<div class="pair">
+<label>내가 교환할 수량 (선택)<input name="amount" type="number" min="1" max="1000000" placeholder="개수"></label>
+<label class="check"><input type="checkbox" name="exact"> 같은 수량만 보기</label>
+</div>
+</form>
+<p id="count" role="status"></p>
+<ul id="results"></ul>
+</section>
+<section>
+<h2 id="form-title">교환글 등록</h2>
+<form id="post">
+<label>마인크래프트 닉네임<input name="nickname" required pattern="[A-Za-z0-9_]{3,16}" maxlength="16" autocomplete="off" placeholder="예: Steve"></label>
+<div class="pair">
+<label>줄 주괴<select name="give" class="minerals" required></select></label>
+<label>받을 주괴<select name="want" class="minerals" required></select></label>
+</div>
+<label>수량 입력 방식<select name="unit"><option value="items">개수</option><option value="sets">세트 + 낱개</option></select></label>
+<div class="pair">
+<label id="set-field" hidden>세트 (1세트 = 64개)<input name="sets" type="number" min="0" value="0" disabled></label>
+<label><span id="amount-label">교환 수량</span><input name="amount" type="number" min="1" max="1000000" required></label>
+</div>
+<output id="preview"></output>
+<div class="actions"><button id="submit">교환글 등록</button><button type="button" id="cancel" hidden>수정 취소</button></div>
+</form>
+</section>
+<p id="notice" role="status"></p>
+</main>
+</body>
+</html>
