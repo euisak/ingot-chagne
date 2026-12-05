@@ -138,8 +138,12 @@
           <output id="ingot-quantity" aria-live="polite" hidden></output>
           <fieldset class="availability-picker">
             <legend>교환 가능 시간 <small>(선택 · 한국 시간)</small></legend>
-            <div class="availability-days" id="ingot-availability-days" role="group" aria-label="날짜 선택"></div>
-            <div class="availability-slots" id="ingot-availability-slots" role="group" aria-label="30분 단위 시간 선택"></div>
+            <div class="availability-grid" id="ingot-availability-grid" role="region" aria-label="교환 가능 시간표" tabindex="0">
+              <table aria-label="날짜별 30분 단위 교환 가능 시간">
+                <thead><tr id="ingot-availability-days"></tr></thead>
+                <tbody id="ingot-availability-slots"></tbody>
+              </table>
+            </div>
             <output id="ingot-availability-count" aria-live="polite"></output>
           </fieldset>
           <p id="ingot-error" role="alert" hidden></p>

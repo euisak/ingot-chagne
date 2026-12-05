@@ -195,11 +195,22 @@ label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
 .availability-picker { display: grid; gap: 7px; min-width: 0; border: 0; margin: 0; padding: 0; }
 .availability-picker legend { font-weight: 650; margin-bottom: 6px; padding: 0; }
 .availability-picker legend small { font-weight: 400; }
-.availability-days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
-.availability-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(57px, 1fr)); gap: 4px; max-height: 132px; overflow-y: auto; padding: 3px; }
-.availability-days button, .availability-slots button { padding: 4px; min-height: 44px; font-size: 13px; }
-.availability-days button[aria-pressed="true"], .availability-slots button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
-.availability-empty { grid-column: 1/-1; color: var(--muted); }
+.availability-grid { max-height: 210px; overflow: auto; border: 1px solid var(--line); border-radius: 9px; }
+.availability-grid table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.availability-grid thead { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+.availability-grid th { padding: 5px 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.availability-grid th:first-child { width: 53px; background: var(--surface); }
+.availability-grid td, .availability-grid tbody th { padding: 0; border-top: 1px solid var(--line); }
+.availability-grid td { border-left: 1px solid var(--line); }
+.availability-grid tr:nth-child(odd) :is(td, th) { border-top-color: #cecece; }
+.schedule-cell { display: grid; place-items: center; min-height: 27px; width: 100%; padding: 0; border: 0; border-radius: 0; }
+.schedule-cell:not(:disabled):hover { background: #edf3fb; }
+.schedule-cell:focus-visible { outline-offset: -3px; }
+.schedule-cell:disabled { background: repeating-linear-gradient(135deg, #f2f2f2 0 4px, #fafafa 4px 8px); }
+.schedule-cell[aria-pressed="true"] { background: #314b6c; color: #fff; }
+.schedule-cell[aria-pressed="true"]:hover { background: #273e5c; }
+.schedule-cell[aria-pressed="true"]::after { content: '✓'; font-size: 13px; }
+@media (pointer: coarse) { .schedule-cell { min-height: 44px; } }
 #ingot-availability-count { font-size: 13px; }
 #ingot-request-match { width: 100%; margin-top: 12px; }
 .dialog-error { color: #a02b25; margin-top: 8px; }

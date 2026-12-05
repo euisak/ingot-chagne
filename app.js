@@ -6,6 +6,7 @@ import {
 const find = selector => document.querySelector(selector)
 const filter = find('#ingot-filter')
 const form = find('#ingot-new')
+const availabilityGrid = find('#ingot-availability-grid')
 const availabilityDays = find('#ingot-availability-days')
 const availabilitySlots = find('#ingot-availability-slots')
 const dialog = find('#ingot-compose')
@@ -46,7 +47,6 @@ let matchPage = 1
 let saving = false
 let noticeTimer
 let detailTrade = null
-let selectedDay
 let scheduleStart
 const selectedSlots = new Set()
 let session = { enabled: false, signedIn: false, profile: null, legacyCount: 0 }
@@ -433,50 +433,49 @@ function renderSelectedSlotCount() {
   find('#ingot-availability-count').textContent = selectedSlots.size ? selectedSlots.size + '개 시간대 선택됨' : ''
 }
 
-function renderScheduleDay() {
-  const now = Date.now()
-  for (const button of availabilityDays.children) {
-    button.setAttribute('aria-pressed', String(Number(button.dataset.day) === selectedDay))
-  }
-  const slots = []
-  for (let slot = selectedDay; slot < selectedDay + DAY_MS; slot += SLOT_MS) {
-    if (slot < now) continue
-    const button = node('button', '', timeFormat.format(slot))
-    button.type = 'button'
-    button.dataset.slot = slot
-    button.setAttribute('aria-label', slotRange(slot))
-    button.setAttribute('aria-pressed', String(selectedSlots.has(slot)))
-    slots.push(button)
-  }
-  availabilitySlots.replaceChildren(...(slots.length ? slots : [node('p', 'availability-empty', '오늘 남은 시간대가 없어요.')]))
-  availabilitySlots.scrollTop = 0
-}
-
 function initializeSchedule(previous = []) {
-  scheduleStart = selectedDay = seoulDay()
+  scheduleStart = seoulDay()
   selectedSlots.clear()
   const now = Date.now()
   for (const slot of previous) {
     if (slot >= now && slot < scheduleStart + AVAILABILITY_DAYS * DAY_MS) selectedSlots.add(slot)
   }
-  const days = Array.from({ length: AVAILABILITY_DAYS }, (_, index) => {
-    const day = scheduleStart + index * DAY_MS
-    const button = node('button', '', dateFormat.format(day))
-    button.type = 'button'
-    button.dataset.day = day
-    return button
+  const days = Array.from({ length: AVAILABILITY_DAYS }, (_, index) => scheduleStart + index * DAY_MS)
+  const headings = ['시간', ...days.map(day => dateFormat.format(day))].map(label => {
+    const heading = node('th', '', label)
+    heading.scope = 'col'
+    return heading
   })
-  availabilityDays.replaceChildren(...days)
-  renderScheduleDay()
+  availabilityDays.replaceChildren(...headings)
+
+  const rows = []
+  // A row represents one local time across all three dates, including disabled past slots.
+  for (let offset = 0; offset < DAY_MS; offset += SLOT_MS) {
+    const row = node('tr', '')
+    const time = node('th', '', timeFormat.format(scheduleStart + offset))
+    time.scope = 'row'
+    row.append(time)
+    for (const day of days) {
+      const slot = day + offset
+      const cell = node('td', '')
+      const button = node('button', 'schedule-cell')
+      button.type = 'button'
+      button.dataset.slot = slot
+      button.disabled = slot < now
+      button.setAttribute('aria-label', dateFormat.format(day) + ' ' + slotRange(slot))
+      button.setAttribute('aria-pressed', String(selectedSlots.has(slot)))
+      cell.append(button)
+      row.append(cell)
+    }
+    rows.push(row)
+  }
+  availabilitySlots.replaceChildren(...rows)
+  // Start around evening, or at the first checked clock time when revisiting a draft.
+  const first = Math.min(...selectedSlots)
+  const startRow = Number.isFinite(first) ? (first - seoulDay(first)) / SLOT_MS : 36
+  availabilityGrid.scrollTop = availabilitySlots.children[startRow].offsetTop - availabilitySlots.offsetTop
   renderSelectedSlotCount()
 }
-
-availabilityDays.addEventListener('click', event => {
-  const button = event.target.closest('button[data-day]')
-  if (!button) return
-  selectedDay = Number(button.dataset.day)
-  renderScheduleDay()
-})
 
 availabilitySlots.addEventListener('click', event => {
   const button = event.target.closest('button[data-slot]')
@@ -501,7 +500,6 @@ function openForm(trade) {
   if (session.signedIn && !session.profile) return openProfile()
   editingId = trade?.id ?? null
   form.reset()
-  initializeSchedule(trade?.availability)
   if (trade) {
     for (const field of ['nickname', 'displayName', 'give', 'want']) {
       form.elements[field].value = trade[field]
@@ -517,6 +515,7 @@ function openForm(trade) {
   syncInputs(form, find('#ingot-quantity'))
   postButton.setAttribute('aria-expanded', 'true')
   dialog.showModal()
+  initializeSchedule(trade?.availability)
   find('#ingot-compose-fields').scrollTop = 0
 }
 
