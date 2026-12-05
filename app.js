@@ -24,6 +24,7 @@ let activeView = 'all'
 let appliedFilters = emptyFilters
 let editingId = null
 let saving = false
+let noticeTimer
 let session = { enabled: false, signedIn: false, profile: null, legacyCount: 0 }
 
 function node(tag, className, text = '') {
@@ -46,8 +47,10 @@ async function request(path, method = 'GET', payload) {
 
 function showNotice(text) {
   const notice = find('#ingot-feedback')
+  // Replace the current notice and restart its timer when a new action finishes.
+  window.clearTimeout(noticeTimer)
   notice.textContent = text
-  notice.hidden = !text
+  noticeTimer = window.setTimeout(() => { notice.textContent = '' }, 4500)
 }
 
 function initInputs(target, placeholder) {

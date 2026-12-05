@@ -117,7 +117,21 @@ label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
 .trade-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .trade-actions button { padding: 3px 7px; min-height: 30px; font-size: 12px; }
 .empty { display: flex; align-items: center; justify-content: center; min-height: 150px; padding: 20px; background: var(--surface); color: var(--muted); border-radius: 11px; text-align: center; }
-.feedback { margin-block: 6px 10px; color: var(--muted); }
+.notice {
+  position: fixed;
+  z-index: 2;
+  top: 76px;
+  right: max(16px, calc((100vw - 1080px) / 2 + 16px));
+  max-width: min(360px, calc(100% - 32px));
+  pointer-events: none;
+}
+.notice:not(:empty) {
+  padding: 11px 15px;
+  border-radius: 10px;
+  color: var(--paper);
+  background: var(--ink);
+  box-shadow: 0 3px 14px #0002;
+}
 
 .compose { width: min(460px, calc(100% - 24px)); max-height: calc(100% - 24px); padding: 18px; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 14px; }
 .compose::backdrop { background: #16161666; }
