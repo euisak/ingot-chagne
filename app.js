@@ -197,10 +197,6 @@ function draft() {
   const { give, want } = form.elements
   const { nickname, displayName } = session.profile ?? Object.fromEntries(new FormData(form))
   const author = normalizeDisplayName(displayName)
-  const valid = JAVA_NAME_PATTERN.test(nickname) && validPair(give.value, want.value) && amount > 0
-  const preview = find('#ingot-post-preview')
-  preview.hidden = !valid
-  preview.textContent = valid ? give.value + ' → ' + want.value + ' · ' + (author || nickname) : ''
   return { nickname, displayName: author, give: give.value, want: want.value, amount }
 }
 
@@ -221,7 +217,7 @@ function openForm(trade) {
   find('#ingot-compose-title').textContent = trade ? '교환글 수정' : 'Post'
   submitButton.textContent = trade ? '저장' : '등록'
   showFormError('')
-  draft()
+  syncInputs(form, find('#ingot-quantity'))
   postButton.setAttribute('aria-expanded', 'true')
   dialog.showModal()
 }
@@ -318,7 +314,7 @@ dialog.addEventListener('close', () => {
 
 form.addEventListener('input', () => {
   showFormError('')
-  draft()
+  syncInputs(form, find('#ingot-quantity'))
 })
 form.addEventListener('submit', async event => {
   event.preventDefault()

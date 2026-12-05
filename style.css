@@ -139,7 +139,6 @@ label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
 .guest-names { display: grid; gap: 12px; min-width: 0; padding: 0; border: 0; margin: 0; }
 #ingot-close, #ingot-profile-close { min-width: 44px; font-size: 23px; line-height: 1; }
 #ingot-java-rule { font-weight: 400; font-size: 12px; }
-.post-preview { padding: 9px 12px; border-radius: 8px; background: var(--surface); overflow-wrap: anywhere; }
 #ingot-error, #ingot-profile-error { color: #a02b25; }
 
 @media (max-width: 620px) {
