@@ -70,8 +70,12 @@ export function openTradeStore(path) {
     },
     page(owner, { view, give, want, amount, sort, page }) {
       const viewer = owner ?? ''
-      const conditions = [view === 'mine' ? 't.owner = ?' : 't.owner <> ?']
-      const values = [viewer]
+      const conditions = []
+      const values = []
+      if (view === 'mine') {
+        conditions.push('t.owner = ?')
+        values.push(viewer)
+      }
       // Apply the author's Offering / Looking for filters before counting or slicing.
       if (view === 'all') {
         for (const [column, value] of [['give', give], ['want', want], ['amount', amount]]) {
@@ -80,7 +84,7 @@ export function openTradeStore(path) {
           values.push(value)
         }
       }
-      const where = ' WHERE ' + conditions.join(' AND ')
+      const where = conditions.length ? ' WHERE ' + conditions.join(' AND ') : ''
       const order = SORT_ORDERS.get(sort) ?? SORT_ORDERS.get('newest')
       const total = db.prepare('SELECT count(*) AS count FROM trades t' + where).get(...values).count
       // If the last row on the last page is deleted, return the previous page.
