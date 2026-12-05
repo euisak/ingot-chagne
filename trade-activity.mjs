@@ -1,12 +1,8 @@
+import { DAY_MS, seoulDay } from './trade-rules.mjs'
+
 export class TradeConflict extends Error {}
 
 const POST_LIMIT = 5
-const DAY = 24 * 60 * 60 * 1000
-const SEOUL_OFFSET = 9 * 60 * 60 * 1000
-
-export function seoulDay(now = Date.now()) {
-  return Math.floor((now + SEOUL_OFFSET) / DAY) * DAY - SEOUL_OFFSET
-}
 
 export function initializeTradeActivity(db) {
   db.exec(`
@@ -72,7 +68,7 @@ export function openTradeActivity(db) {
   return {
     checkPostLimit(owner, now) {
       const start = seoulDay(now)
-      if (postsToday.get(owner, start, start + DAY).count >= POST_LIMIT) {
+      if (postsToday.get(owner, start, start + DAY_MS).count >= POST_LIMIT) {
         throw new TradeConflict('하루에 교환글을 최대 5개 등록할 수 있어요. 한국 시간 자정 이후에 다시 등록해 주세요.')
       }
     },
@@ -96,7 +92,7 @@ export function openTradeActivity(db) {
       if (active.get(trade.id) || completed.get(trade.id)) throw new TradeConflict('이미 매칭된 교환글이에요.')
       if (pending.get(trade.id, requester)) throw new TradeConflict('이미 이 글에 교환을 신청했어요.')
       const start = seoulDay(now)
-      if (todayRequests.get(requester, start, start + DAY).count >= 5) {
+      if (todayRequests.get(requester, start, start + DAY_MS).count >= 5) {
         throw new TradeConflict('교환 신청은 하루에 최대 5번 보낼 수 있어요.')
       }
       if (ongoing.get(requester, requester).count >= 5) {

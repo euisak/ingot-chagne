@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { openTradeStore } from './trade-store.mjs'
 import { TradeConflict } from './trade-activity.mjs'
 import { createDiscordAuth } from './discord-auth.mjs'
-import { JAVA_NAME_PATTERN, MAX_QUANTITY, MINERALS, normalizeDisplayName, validPair } from './trade-rules.mjs'
+import { JAVA_NAME_PATTERN, MAX_QUANTITY, MINERALS, normalizeAvailability, normalizeDisplayName, validPair } from './trade-rules.mjs'
 
 const data = new URL('./data/', import.meta.url)
 mkdirSync(data, { recursive: true })
@@ -66,11 +66,13 @@ function readProfile({ nickname, displayName = '' }) {
   return { nickname, displayName: normalizeDisplayName(displayName) }
 }
 
-function readTrade({ give, want, amount }, profile) {
+function readTrade({ give, want, amount, availability }, profile) {
   if (!validPair(give, want) || !Number.isSafeInteger(amount) || amount < 1 || amount > MAX_QUANTITY) {
     throw new RequestError(400, '서로 다른 주괴를 고르고 수량을 확인해 주세요.')
   }
-  return { ...profile, give, want, amount }
+  const slots = availability === undefined ? undefined : normalizeAvailability(availability)
+  if (slots === null) throw new RequestError(400, '가능 시간은 한국 시간으로 오늘부터 모레까지 30분 단위로 선택해 주세요.')
+  return { ...profile, give, want, amount, availability: slots }
 }
 
 function requireOwner(accountOwner) {

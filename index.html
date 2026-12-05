@@ -90,6 +90,10 @@
         </form>
       </div>
       <dl id="ingot-detail-fields" class="detail-fields"></dl>
+      <section class="trade-availability" aria-labelledby="ingot-availability-title">
+        <h3 id="ingot-availability-title">교환 가능 시간 <small>(한국 시간)</small></h3>
+        <div id="ingot-detail-availability"></div>
+      </section>
       <p id="ingot-detail-error" class="dialog-error" role="alert" hidden></p>
       <button id="ingot-request-match" class="primary" type="button" hidden>교환 신청</button>
     </dialog>
@@ -132,6 +136,12 @@
             <label>Pieces<input name="amount" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="0"></label>
           </div>
           <output id="ingot-quantity" aria-live="polite" hidden></output>
+          <fieldset class="availability-picker">
+            <legend>교환 가능 시간 <small>(선택 · 한국 시간)</small></legend>
+            <div class="availability-days" id="ingot-availability-days" role="group" aria-label="날짜 선택"></div>
+            <div class="availability-slots" id="ingot-availability-slots" role="group" aria-label="30분 단위 시간 선택"></div>
+            <output id="ingot-availability-count" aria-live="polite"></output>
+          </fieldset>
           <p id="ingot-error" role="alert" hidden></p>
           <section class="match-warning" id="ingot-match-warning" aria-labelledby="ingot-match-heading" hidden>
             <h3 id="ingot-match-heading" role="status"></h3>

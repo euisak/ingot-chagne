@@ -28,11 +28,15 @@ export function openTradeStore(path) {
       db.exec(`CREATE TABLE IF NOT EXISTS trades (
         id TEXT PRIMARY KEY, owner TEXT NOT NULL, nickname TEXT NOT NULL,
         give TEXT NOT NULL, want TEXT NOT NULL, amount INTEGER NOT NULL,
-        created INTEGER NOT NULL, display_name TEXT NOT NULL DEFAULT ''
+        created INTEGER NOT NULL, display_name TEXT NOT NULL DEFAULT '', availability TEXT NOT NULL DEFAULT '[]'
       )`)
       // Existing databases have only the Java name. Keep it as the display fallback.
-      if (!db.prepare('PRAGMA table_info(trades)').all().some(column => column.name === 'display_name')) {
+      const columns = new Set(db.prepare('PRAGMA table_info(trades)').all().map(column => column.name))
+      if (!columns.has('display_name')) {
         db.exec("ALTER TABLE trades ADD COLUMN display_name TEXT NOT NULL DEFAULT ''")
+      }
+      if (!columns.has('availability')) {
+        db.exec("ALTER TABLE trades ADD COLUMN availability TEXT NOT NULL DEFAULT '[]'")
       }
       db.exec(`CREATE TABLE IF NOT EXISTS profiles (
         owner TEXT PRIMARY KEY, nickname TEXT NOT NULL, display_name TEXT NOT NULL
@@ -48,24 +52,24 @@ export function openTradeStore(path) {
   }
 
   const activity = openTradeActivity(db)
-  const getTrade = db.prepare('SELECT id, owner, give, want, amount FROM trades WHERE id = ?')
+  const getTrade = db.prepare('SELECT id, owner, give, want, amount, availability FROM trades WHERE id = ?')
   const findOwned = db.prepare('SELECT 1 FROM trades WHERE id = ? AND owner = ?')
   const available = "NOT EXISTS (SELECT 1 FROM trade_matches m WHERE m.trade_id = t.id AND m.state IN ('accepted', 'completed'))"
   const listing = `
     SELECT t.id, coalesce(p.nickname, t.nickname) AS nickname,
       coalesce(p.display_name, t.display_name) AS displayName,
-      t.give, t.want, t.amount, t.owner = ? AS mine, t.owner LIKE 'discord:%' AS canMatch
+      t.give, t.want, t.amount, t.availability, t.owner = ? AS mine, t.owner LIKE 'discord:%' AS canMatch
     FROM trades t LEFT JOIN profiles p ON t.owner = p.owner
   `
   const list = db.prepare(listing + ' ORDER BY ' + SORT_ORDERS.get('newest'))
   const countAll = db.prepare('SELECT count(*) AS count FROM trades')
   const insert = db.prepare(`
-    INSERT INTO trades (id, owner, nickname, display_name, give, want, amount, created)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO trades (id, owner, nickname, display_name, give, want, amount, created, availability)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `)
   // Check ownership in the write itself so a removed row cannot produce a success response.
   const update = db.prepare(`
-    UPDATE trades SET nickname = ?, display_name = ?, give = ?, want = ?, amount = ?
+    UPDATE trades SET nickname = ?, display_name = ?, give = ?, want = ?, amount = ?, availability = ?
     WHERE id = ? AND owner = ?
   `)
   const remove = db.prepare('DELETE FROM trades WHERE id = ? AND owner = ?')
@@ -81,9 +85,13 @@ export function openTradeStore(path) {
   const legacyCount = db.prepare('SELECT count(*) AS count FROM trades WHERE owner = ?')
   const claim = db.prepare('UPDATE trades SET owner = ? WHERE owner = ?')
 
+  function decodeTrade(row) {
+    return { ...row, availability: JSON.parse(row.availability) }
+  }
+
   return {
     list(owner) {
-      return list.all(owner ?? '')
+      return list.all(owner ?? '').map(decodeTrade)
     },
     page(owner, { view, give, want, amount, sort, page }) {
       const viewer = owner ?? ''
@@ -113,27 +121,28 @@ export function openTradeStore(path) {
       const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
       const current = Math.min(page, totalPages)
       const items = db.prepare(listing + where + ' ORDER BY ' + order + ' LIMIT ? OFFSET ?')
-        .all(viewer, ...values, PAGE_SIZE, (current - 1) * PAGE_SIZE)
+        .all(viewer, ...values, PAGE_SIZE, (current - 1) * PAGE_SIZE).map(decodeTrade)
       // Reserve the same number of row slots for both tabs, even after filtering.
       const layoutSlots = Math.min(PAGE_SIZE, where ? countAll.get().count : total)
       return { items, total, page: current, totalPages, layoutSlots }
     },
-    create(id, owner, { nickname, displayName, give, want, amount }) {
+    create(id, owner, { nickname, displayName, give, want, amount, availability = [] }) {
       return transaction(() => {
         // Keep the limit and insert atomic. The event survives deleting the post.
         const now = Date.now()
         activity.checkPostLimit(owner, now)
-        insert.run(id, owner, nickname, displayName, give, want, amount, now)
+        insert.run(id, owner, nickname, displayName, give, want, amount, now, JSON.stringify(availability))
         activity.recordPost(id, owner, now)
       })
     },
-    update(id, owner, { nickname, displayName, give, want, amount }) {
+    update(id, owner, { nickname, displayName, give, want, amount, availability }) {
       return transaction(() => {
         if (!findOwned.get(id, owner)) return false
         activity.assertUnlocked(id, '수정')
         const previous = getTrade.get(id)
         if (previous.give !== give || previous.want !== want || previous.amount !== amount) activity.cancelPending(id)
-        return update.run(nickname, displayName, give, want, amount, id, owner).changes === 1
+        const slots = availability === undefined ? previous.availability : JSON.stringify(availability)
+        return update.run(nickname, displayName, give, want, amount, slots, id, owner).changes === 1
       })
     },
     remove(id, owner) {

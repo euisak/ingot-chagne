@@ -1,10 +1,13 @@
 import {
-  JAVA_NAME_PATTERN, MINERALS, SET_SIZE, normalizeDisplayName, totalPieces, validPair,
+  AVAILABILITY_DAYS, DAY_MS, JAVA_NAME_PATTERN, MINERALS, SET_SIZE, SLOT_MS,
+  availabilityWindows, normalizeDisplayName, seoulDay, totalPieces, validPair,
 } from './trade-rules.mjs'
 
 const find = selector => document.querySelector(selector)
 const filter = find('#ingot-filter')
 const form = find('#ingot-new')
+const availabilityDays = find('#ingot-availability-days')
+const availabilitySlots = find('#ingot-availability-slots')
 const dialog = find('#ingot-compose')
 const detailDialog = find('#ingot-detail')
 const historyDialog = find('#ingot-matches')
@@ -26,6 +29,8 @@ const nextPage = find('#ingot-next')
 const tabs = [...document.querySelectorAll('[data-view]')]
 const spriteClasses = ['corum', 'lifton', 'serent']
 const numberFormat = new Intl.NumberFormat('en-US')
+const dateFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', weekday: 'short' })
+const timeFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const emptyFilters = { give: '', want: '', amount: 0, sort: 'newest' }
 
 let trades = []
@@ -41,6 +46,9 @@ let matchPage = 1
 let saving = false
 let noticeTimer
 let detailTrade = null
+let selectedDay
+let scheduleStart
+const selectedSlots = new Set()
 let session = { enabled: false, signedIn: false, profile: null, legacyCount: 0 }
 
 function node(tag, className, text = '') {
@@ -175,6 +183,13 @@ function openTradeDetail(trade) {
     group.append(node('dt', '', label), description)
     content.append(group)
   }
+  const availability = find('#ingot-detail-availability')
+  const windows = availabilityWindows(trade.availability ?? [])
+  const times = node('ul', '')
+  for (const { day, start, end } of windows) {
+    times.append(node('li', '', dateFormat.format(day) + ' ' + slotRange(start, end)))
+  }
+  availability.replaceChildren(windows.length ? times : node('p', '', '등록된 가능 시간이 없어요.'))
   detailDialog.showModal()
 }
 
@@ -410,12 +425,75 @@ moreMatches.addEventListener('click', async () => {
   }
 })
 
+function slotRange(start, end = start + SLOT_MS) {
+  return timeFormat.format(start) + '–' + (end === seoulDay(start) + DAY_MS ? '24:00' : timeFormat.format(end))
+}
+
+function renderSelectedSlotCount() {
+  find('#ingot-availability-count').textContent = selectedSlots.size ? selectedSlots.size + '개 시간대 선택됨' : ''
+}
+
+function renderScheduleDay() {
+  const now = Date.now()
+  for (const button of availabilityDays.children) {
+    button.setAttribute('aria-pressed', String(Number(button.dataset.day) === selectedDay))
+  }
+  const slots = []
+  for (let slot = selectedDay; slot < selectedDay + DAY_MS; slot += SLOT_MS) {
+    if (slot < now) continue
+    const button = node('button', '', timeFormat.format(slot))
+    button.type = 'button'
+    button.dataset.slot = slot
+    button.setAttribute('aria-label', slotRange(slot))
+    button.setAttribute('aria-pressed', String(selectedSlots.has(slot)))
+    slots.push(button)
+  }
+  availabilitySlots.replaceChildren(...(slots.length ? slots : [node('p', 'availability-empty', '오늘 남은 시간대가 없어요.')]))
+  availabilitySlots.scrollTop = 0
+}
+
+function initializeSchedule(previous = []) {
+  scheduleStart = selectedDay = seoulDay()
+  selectedSlots.clear()
+  const now = Date.now()
+  for (const slot of previous) {
+    if (slot >= now && slot < scheduleStart + AVAILABILITY_DAYS * DAY_MS) selectedSlots.add(slot)
+  }
+  const days = Array.from({ length: AVAILABILITY_DAYS }, (_, index) => {
+    const day = scheduleStart + index * DAY_MS
+    const button = node('button', '', dateFormat.format(day))
+    button.type = 'button'
+    button.dataset.day = day
+    return button
+  })
+  availabilityDays.replaceChildren(...days)
+  renderScheduleDay()
+  renderSelectedSlotCount()
+}
+
+availabilityDays.addEventListener('click', event => {
+  const button = event.target.closest('button[data-day]')
+  if (!button) return
+  selectedDay = Number(button.dataset.day)
+  renderScheduleDay()
+})
+
+availabilitySlots.addEventListener('click', event => {
+  const button = event.target.closest('button[data-slot]')
+  if (!button) return
+  const slot = Number(button.dataset.slot)
+  if (selectedSlots.has(slot)) selectedSlots.delete(slot)
+  else selectedSlots.add(slot)
+  button.setAttribute('aria-pressed', String(selectedSlots.has(slot)))
+  renderSelectedSlotCount()
+})
+
 function draft() {
   const amount = syncInputs(form, find('#ingot-quantity'))
   const { give, want } = form.elements
   const { nickname, displayName } = session.profile ?? Object.fromEntries(new FormData(form))
   const author = normalizeDisplayName(displayName)
-  return { nickname, displayName: author, give: give.value, want: want.value, amount }
+  return { nickname, displayName: author, give: give.value, want: want.value, amount, availability: [...selectedSlots].sort((left, right) => left - right) }
 }
 
 function openForm(trade) {
@@ -423,6 +501,7 @@ function openForm(trade) {
   if (session.signedIn && !session.profile) return openProfile()
   editingId = trade?.id ?? null
   form.reset()
+  initializeSchedule(trade?.availability)
   if (trade) {
     for (const field of ['nickname', 'displayName', 'give', 'want']) {
       form.elements[field].value = trade[field]
@@ -543,6 +622,11 @@ form.addEventListener('input', () => {
 form.addEventListener('submit', async event => {
   event.preventDefault()
   if (saving) return
+  if (scheduleStart !== seoulDay()) {
+    initializeSchedule([...selectedSlots])
+    showFormError('날짜가 바뀌어서 시간표를 갱신했어요. 선택한 시간을 확인해 주세요.')
+    return
+  }
   const data = draft()
   if (!JAVA_NAME_PATTERN.test(data.nickname) || !validPair(data.give, data.want) || !data.amount) {
     showFormError('Java 이름, 주괴와 수량을 확인해 주세요.')
@@ -558,14 +642,15 @@ form.addEventListener('submit', async event => {
         // This check is advisory: a compatible post never blocks creating a new listing.
         const matches = await request('/trades/page?' + params)
         const current = draft()
-        if (Object.keys(data).some(field => current[field] !== data[field])) return
+        if (JSON.stringify(current) !== JSON.stringify(data)) return
         if (matches.total) {
           showMatchWarning(matches, key)
           return
         }
       }
     }
-    const payload = session.signedIn ? { give: data.give, want: data.want, amount: data.amount } : data
+    const payload = session.signedIn
+      ? { give: data.give, want: data.want, amount: data.amount, availability: data.availability } : data
     await request(editingId ? '/trades/' + editingId : '/trades', editingId ? 'PUT' : 'POST', payload)
   } catch (error) {
     showFormError(error.message)
