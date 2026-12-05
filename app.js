@@ -277,14 +277,7 @@ function appendMatchRows({ items, page, totalPages }) {
     card.setAttribute('aria-haspopup', 'dialog')
     card.addEventListener('click', () => openTradeDetail(trade))
 
-    const pair = node('span', 'match-pair')
-    const arrow = node('span', 'match-arrow', '→')
-    arrow.setAttribute('aria-hidden', 'true')
-    pair.append(ore(trade.give, 'Offering'), arrow, ore(trade.want, 'Looking for'))
-
-    const summary = node('span', 'match-summary')
-    summary.append(node('span', '', author), node('span', 'match-total', 'Total ' + numberFormat.format(trade.amount)))
-    card.append(pair, summary)
+    card.append(node('span', 'match-author', author), node('span', 'match-card-link', '상세 보기 ›'))
 
     const row = node('li', '')
     row.append(card)
@@ -296,6 +289,14 @@ function appendMatchRows({ items, page, totalPages }) {
 
 function showMatchWarning(matches, key) {
   checkedDraft = key
+  // Exact matches share one exchange direction and quantity; show those once above the cards.
+  const { give, want, amount } = matches.items[0]
+  const arrow = node('span', 'match-arrow', '→')
+  arrow.setAttribute('aria-hidden', 'true')
+  find('#ingot-match-condition').replaceChildren(
+    ore(give, 'Offering'), arrow, ore(want, 'Looking for'),
+    node('span', 'match-total', 'Total ' + numberFormat.format(amount)),
+  )
   find('#ingot-match-rows').replaceChildren()
   appendMatchRows(matches)
   matchWarning.hidden = false
