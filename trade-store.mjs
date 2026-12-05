@@ -14,6 +14,12 @@ export function openTradeStore(path) {
     if (!db.prepare('PRAGMA table_info(trades)').all().some(column => column.name === 'display_name')) {
       db.exec("ALTER TABLE trades ADD COLUMN display_name TEXT NOT NULL DEFAULT ''")
     }
+    db.exec(`CREATE TABLE IF NOT EXISTS profiles (
+      owner TEXT PRIMARY KEY, nickname TEXT NOT NULL, display_name TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL
+    );`)
     db.exec('COMMIT')
   } catch (error) {
     db.exec('ROLLBACK')
@@ -22,8 +28,11 @@ export function openTradeStore(path) {
   }
 
   const list = db.prepare(`
-    SELECT id, nickname, display_name AS displayName, give, want, amount, owner = ? AS mine
-    FROM trades ORDER BY created DESC, rowid DESC
+    SELECT t.id, coalesce(p.nickname, t.nickname) AS nickname,
+      coalesce(p.display_name, t.display_name) AS displayName,
+      t.give, t.want, t.amount, t.owner = ? AS mine
+    FROM trades t LEFT JOIN profiles p ON t.owner = p.owner
+    ORDER BY t.created DESC, t.rowid DESC
   `)
   const insert = db.prepare(`
     INSERT INTO trades (id, owner, nickname, display_name, give, want, amount, created)
@@ -35,6 +44,17 @@ export function openTradeStore(path) {
     WHERE id = ? AND owner = ?
   `)
   const remove = db.prepare('DELETE FROM trades WHERE id = ? AND owner = ?')
+  const profile = db.prepare('SELECT nickname, display_name AS displayName FROM profiles WHERE owner = ?')
+  const saveProfile = db.prepare(`
+    INSERT INTO profiles (owner, nickname, display_name) VALUES (?, ?, ?)
+    ON CONFLICT(owner) DO UPDATE SET nickname = excluded.nickname, display_name = excluded.display_name
+  `)
+  const session = db.prepare('SELECT owner FROM sessions WHERE token_hash = ? AND expires > ?')
+  const saveSession = db.prepare('INSERT INTO sessions VALUES (?, ?, ?)')
+  const deleteSession = db.prepare('DELETE FROM sessions WHERE token_hash = ?')
+  const deleteExpired = db.prepare('DELETE FROM sessions WHERE expires <= ?')
+  const legacyCount = db.prepare('SELECT count(*) AS count FROM trades WHERE owner = ?')
+  const claim = db.prepare('UPDATE trades SET owner = ? WHERE owner = ?')
 
   return {
     list(owner) {
@@ -48,6 +68,28 @@ export function openTradeStore(path) {
     },
     remove(id, owner) {
       return remove.run(id, owner).changes === 1
+    },
+    profile(owner) {
+      return profile.get(owner) ?? null
+    },
+    saveProfile(owner, { nickname, displayName }) {
+      saveProfile.run(owner, nickname, displayName)
+    },
+    sessionOwner(hash) {
+      return session.get(hash, Date.now())?.owner
+    },
+    createSession(hash, owner, expires) {
+      deleteExpired.run(Date.now())
+      saveSession.run(hash, owner, expires)
+    },
+    deleteSession(hash) {
+      deleteSession.run(hash)
+    },
+    legacyCount(owner) {
+      return owner ? legacyCount.get(owner).count : 0
+    },
+    claimLegacy(legacyOwner, owner) {
+      return legacyOwner ? claim.run(owner, legacyOwner).changes : 0
     },
     close() {
       db.close()

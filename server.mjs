@@ -2,11 +2,13 @@ import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { openTradeStore } from './trade-store.mjs'
+import { createDiscordAuth } from './discord-auth.mjs'
 import { JAVA_NAME_PATTERN, MAX_QUANTITY, normalizeDisplayName, validPair } from './trade-rules.mjs'
 
 const data = new URL('./data/', import.meta.url)
 mkdirSync(data, { recursive: true })
 const store = openTradeStore(process.env.INGOT_SWAP_DB || new URL('trades.db', data))
+const auth = createDiscordAuth(store)
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
@@ -27,7 +29,14 @@ function sendJson(res, status, payload) {
   res.end(JSON.stringify(payload))
 }
 
-async function readTrade(req) {
+function requireJson(req) {
+  if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '')) {
+    throw new RequestError(415, '요청 형식이 올바르지 않아요.')
+  }
+}
+
+async function readJson(req) {
+  requireJson(req)
   const chunks = []
   let bytes = 0
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
@@ -39,28 +48,44 @@ async function readTrade(req) {
     chunks.push(chunk)
   }
 
-  let data
   try {
-    data = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    return JSON.parse(Buffer.concat(chunks).toString('utf8')) ?? {}
   } catch {
     throw new RequestError(400, '입력을 확인해 주세요.')
   }
-  const { nickname, displayName = '', give, want, amount } = data ?? {}
+}
+
+function readProfile({ nickname, displayName = '' }) {
   if (typeof nickname !== 'string' || !JAVA_NAME_PATTERN.test(nickname) || nickname.length !== nickname.trim().length) {
     throw new RequestError(400, 'Java 이름은 영문·숫자·밑줄(_) 3~16자로 입력해 주세요.')
   }
   if (typeof displayName !== 'string' || /[\p{Cc}\p{Cf}]/u.test(displayName.trim())) {
     throw new RequestError(400, '띵타이쿤 닉네임을 확인해 주세요.')
   }
+  return { nickname, displayName: normalizeDisplayName(displayName) }
+}
+
+function readTrade({ give, want, amount }, profile) {
   if (!validPair(give, want) || !Number.isSafeInteger(amount) || amount < 1 || amount > MAX_QUANTITY) {
     throw new RequestError(400, '서로 다른 주괴를 고르고 수량을 확인해 주세요.')
   }
-  return { nickname, displayName: normalizeDisplayName(displayName), give, want, amount }
+  return { ...profile, give, want, amount }
+}
+
+function requireOwner(accountOwner) {
+  if (!accountOwner) throw new RequestError(401, 'Discord로 로그인해 주세요.')
+  return accountOwner
+}
+
+function requireProfile(owner) {
+  const profile = store.profile(requireOwner(owner))
+  if (!profile) throw new RequestError(409, '먼저 프로필을 등록해 주세요.')
+  return profile
 }
 
 createServer(async (req, res) => {
   try {
-    const path = new URL(req.url, 'http://localhost').pathname
+    const { pathname: path, searchParams } = new URL(req.url, 'http://localhost')
     const asset = assets.get(path)
     if (req.method === 'GET' && asset) {
       const [file, contentType] = asset
@@ -69,8 +94,40 @@ createServer(async (req, res) => {
       return res.end(body)
     }
 
-    // A browser cookie owns posts until Discord sign-in is connected.
-    const owner = req.headers.cookie?.match(/(?:^|;\s*)trade_owner=([a-f0-9-]{36})(?:;|$)/)?.[1]
+    const legacyOwner = req.headers.cookie?.match(/(?:^|;\s*)trade_owner=([a-f0-9-]{36})(?:;|$)/)?.[1]
+    const accountOwner = auth.owner(req)
+    const owner = accountOwner ?? (auth.enabled ? undefined : legacyOwner)
+    if (path === '/auth/discord' && req.method === 'GET' && auth.enabled) return auth.start(res)
+    if (path === '/auth/discord/callback' && req.method === 'GET' && auth.enabled) {
+      return await auth.finish(req, res, searchParams)
+    }
+    if (path === '/session' && req.method === 'GET') {
+      return sendJson(res, 200, {
+        enabled: auth.enabled,
+        signedIn: Boolean(accountOwner),
+        profile: accountOwner ? store.profile(accountOwner) : null,
+        legacyCount: accountOwner ? store.legacyCount(legacyOwner) : 0,
+      })
+    }
+    if (path === '/session' && req.method === 'DELETE') {
+      requireJson(req)
+      auth.logout(req, res)
+      return sendJson(res, 200, {})
+    }
+    if (path === '/profile' && req.method === 'PUT') {
+      requireOwner(accountOwner)
+      const profile = readProfile(await readJson(req))
+      store.saveProfile(accountOwner, profile)
+      return sendJson(res, 200, profile)
+    }
+    if (path === '/trades/claim' && req.method === 'POST') {
+      requireProfile(accountOwner)
+      await readJson(req)
+      // Only explicitly claim posts proven by the old browser's cookie.
+      const moved = store.claimLegacy(legacyOwner, accountOwner)
+      res.appendHeader('Set-Cookie', 'trade_owner=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
+      return sendJson(res, 200, { moved })
+    }
     if (path === '/trades' && req.method === 'GET') return sendJson(res, 200, store.list(owner))
 
     const id = path.match(/^\/trades\/([a-f0-9-]{36})$/)?.[1]
@@ -78,12 +135,16 @@ createServer(async (req, res) => {
     const editing = id && req.method === 'PUT'
     const deleting = id && req.method === 'DELETE'
     if (!creating && !editing && !deleting) throw new RequestError(404, '페이지를 찾을 수 없어요.')
-    if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '')) {
-      throw new RequestError(415, '요청 형식이 올바르지 않아요.')
+    if (auth.enabled) requireOwner(accountOwner)
+    if (deleting) {
+      requireJson(req)
+      if (!owner || !store.remove(id, owner)) throw new RequestError(404, '내 교환글을 찾을 수 없어요.')
+      return sendJson(res, 200, {})
     }
 
+    const data = await readJson(req)
+    const trade = readTrade(data, auth.enabled ? requireProfile(accountOwner) : readProfile(data))
     if (creating) {
-      const trade = await readTrade(req)
       const author = owner ?? randomUUID()
       store.create(randomUUID(), author, trade)
       if (!owner) res.setHeader('Set-Cookie', 'trade_owner=' + author + '; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000')
@@ -91,7 +152,7 @@ createServer(async (req, res) => {
     }
 
     if (!owner) throw new RequestError(404, '내 교환글을 찾을 수 없어요.')
-    const changed = editing ? store.update(id, owner, await readTrade(req)) : store.remove(id, owner)
+    const changed = store.update(id, owner, trade)
     if (!changed) throw new RequestError(404, '내 교환글을 찾을 수 없어요.')
     return sendJson(res, 200, {})
   } catch (error) {

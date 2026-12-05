@@ -8,6 +8,11 @@ const form = find('#ingot-new')
 const dialog = find('#ingot-compose')
 const postButton = find('#ingot-open')
 const submitButton = find('#ingot-submit')
+const loginButton = find('#ingot-auth')
+const profileButton = find('#ingot-profile-open')
+const profileDialog = find('#ingot-profile')
+const profileForm = find('#ingot-profile-form')
+const claimButton = find('#ingot-claim')
 const results = find('#ingot-results')
 const tabs = [...document.querySelectorAll('[data-view]')]
 const spriteClasses = ['corum', 'lifton', 'serent']
@@ -19,6 +24,7 @@ let activeView = 'all'
 let appliedFilters = emptyFilters
 let editingId = null
 let saving = false
+let session = { enabled: false, signedIn: false, profile: null, legacyCount: 0 }
 
 function node(tag, className, text = '') {
   const element = document.createElement(tag)
@@ -157,11 +163,23 @@ async function refresh() {
   render()
 }
 
+function renderAccount() {
+  loginButton.disabled = !session.enabled
+  loginButton.title = session.enabled ? '' : 'Discord 로그인 설정이 필요해요.'
+  loginButton.textContent = session.signedIn ? 'Log out' : 'Log in'
+  profileButton.hidden = !session.signedIn
+  claimButton.hidden = activeView !== 'mine' || !session.profile || !session.legacyCount
+  claimButton.textContent = '이전 교환글 가져오기 (' + session.legacyCount + ')'
+  const guestNames = find('#ingot-guest-names')
+  guestNames.hidden = guestNames.disabled = session.signedIn
+}
+
 function selectView(view) {
   activeView = view
   for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.view === view))
   filter.hidden = view === 'mine'
   find('#ingot-list-label').textContent = view === 'mine' ? '내 교환글' : '교환글'
+  renderAccount()
   render()
 }
 
@@ -173,16 +191,19 @@ function showFormError(text) {
 
 function draft() {
   const amount = syncInputs(form, find('#ingot-quantity'))
-  const { nickname, displayName, give, want } = Object.fromEntries(new FormData(form))
+  const { give, want } = form.elements
+  const { nickname, displayName } = session.profile ?? Object.fromEntries(new FormData(form))
   const author = normalizeDisplayName(displayName)
-  const valid = JAVA_NAME_PATTERN.test(nickname) && validPair(give, want) && amount > 0
+  const valid = JAVA_NAME_PATTERN.test(nickname) && validPair(give.value, want.value) && amount > 0
   const preview = find('#ingot-post-preview')
   preview.hidden = !valid
-  preview.textContent = valid ? give + ' → ' + want + ' · ' + (author || nickname) : ''
-  return { nickname, displayName: author, give, want, amount }
+  preview.textContent = valid ? give.value + ' → ' + want.value + ' · ' + (author || nickname) : ''
+  return { nickname, displayName: author, give: give.value, want: want.value, amount }
 }
 
 function openForm(trade) {
+  if (session.enabled && !session.signedIn) return window.location.assign('/auth/discord')
+  if (session.signedIn && !session.profile) return openProfile()
   editingId = trade?.id ?? null
   form.reset()
   if (trade) {
@@ -201,6 +222,71 @@ function openForm(trade) {
   postButton.setAttribute('aria-expanded', 'true')
   dialog.showModal()
 }
+
+function showProfileError(text) {
+  const error = find('#ingot-profile-error')
+  error.textContent = text
+  error.hidden = !text
+}
+
+function openProfile() {
+  profileForm.reset()
+  for (const field of ['nickname', 'displayName']) {
+    profileForm.elements[field].value = session.profile?.[field] ?? ''
+  }
+  showProfileError('')
+  profileDialog.showModal()
+}
+
+profileButton.addEventListener('click', openProfile)
+find('#ingot-profile-close').addEventListener('click', () => profileDialog.close())
+profileForm.addEventListener('submit', async event => {
+  event.preventDefault()
+  const button = profileForm.querySelector('button[type="submit"]')
+  if (button.disabled) return
+  button.disabled = true
+  showProfileError('')
+  try {
+    session.profile = await request('/profile', 'PUT', Object.fromEntries(new FormData(profileForm)))
+    profileDialog.close()
+    renderAccount()
+    showNotice('프로필을 저장했어요.')
+    await refresh()
+  } catch (error) {
+    if (profileDialog.open) showProfileError(error.message)
+    else showNotice('프로필은 저장됐어요. 목록을 다시 불러와 주세요.')
+  } finally {
+    button.disabled = false
+  }
+})
+
+loginButton.addEventListener('click', async () => {
+  if (!session.signedIn) return window.location.assign('/auth/discord')
+  loginButton.disabled = true
+  try {
+    await request('/session', 'DELETE')
+    window.location.reload()
+  } catch (error) {
+    loginButton.disabled = false
+    showNotice(error.message)
+  }
+})
+
+claimButton.addEventListener('click', async () => {
+  if (!window.confirm('이 브라우저에서 작성한 기존 교환글을 현재 Discord 계정으로 가져올까요?')) return
+  claimButton.disabled = true
+  try {
+    const { moved } = await request('/trades/claim', 'POST', {})
+    session.legacyCount = 0
+    renderAccount()
+    showNotice(moved + '개의 교환글을 가져왔어요.')
+    await refresh()
+  } catch (error) {
+    showNotice(error.message)
+  } finally {
+    claimButton.disabled = false
+  }
+})
 
 initInputs(filter, 'All')
 initInputs(form, '선택')
@@ -242,7 +328,8 @@ form.addEventListener('submit', async event => {
 
   saving = submitButton.disabled = true
   try {
-    await request(editingId ? '/trades/' + editingId : '/trades', editingId ? 'PUT' : 'POST', data)
+    const payload = session.signedIn ? { give: data.give, want: data.want, amount: data.amount } : data
+    await request(editingId ? '/trades/' + editingId : '/trades', editingId ? 'PUT' : 'POST', payload)
   } catch (error) {
     showFormError(error.message)
     return
@@ -283,4 +370,24 @@ results.addEventListener('click', async event => {
 
 new ResizeObserver(centerArrows).observe(results)
 document.fonts.ready.then(centerArrows)
-refresh().catch(error => showNotice(error.message))
+
+async function start() {
+  postButton.disabled = true
+  try {
+    session = await request('/session')
+    renderAccount()
+    const url = new URL(window.location.href)
+    const loginStatus = url.searchParams.get('auth')
+    if (loginStatus) {
+      url.searchParams.delete('auth')
+      window.history.replaceState(null, '', url)
+      showNotice(loginStatus === 'cancelled' ? 'Discord 로그인을 취소했어요.' : 'Discord 로그인에 실패했어요. 다시 시도해 주세요.')
+    }
+    if (session.signedIn && !session.profile) openProfile()
+    await refresh()
+  } finally {
+    postButton.disabled = false
+  }
+}
+
+start().catch(error => showNotice(error.message))

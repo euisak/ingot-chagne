@@ -12,7 +12,10 @@
     <header>
       <span class="mark" aria-hidden="true"></span>
       <strong class="wordmark" lang="en">Ingot Swap</strong>
-      <button id="ingot-auth" type="button" disabled title="Discord 로그인 준비 중">Log in</button>
+      <div class="account-actions">
+        <button id="ingot-profile-open" type="button" hidden>Profile</button>
+        <button id="ingot-auth" type="button" disabled>Log in</button>
+      </div>
     </header>
 
     <main>
@@ -51,6 +54,7 @@
         <section class="market" aria-label="교환글 목록">
           <div class="list-title">
             <h2><span id="ingot-list-label">교환글</span> <span id="ingot-count"></span></h2>
+            <button id="ingot-claim" type="button" hidden>이전 교환글 가져오기</button>
           </div>
           <div class="columns" id="ingot-columns" aria-hidden="true" hidden>
             <span>Offering</span>
@@ -71,16 +75,18 @@
       </div>
 
       <form id="ingot-new" class="new-form">
-        <label>
-          마인크래프트 Java 이름
-          <input name="nickname" required minlength="3" maxlength="16" pattern="[A-Za-z0-9_]{3,16}"
-            aria-describedby="ingot-java-rule" autocomplete="off" spellcheck="false" placeholder="예: Steve_12">
-          <small id="ingot-java-rule">영문·숫자·밑줄(_) 3~16자</small>
-        </label>
-        <label>
-          띵타이쿤 한글 닉네임 (선택)
-          <input name="displayName" autocomplete="off" placeholder="예: 광부토끼">
-        </label>
+        <fieldset id="ingot-guest-names" class="guest-names">
+          <label>
+            마인크래프트 Java 이름
+            <input name="nickname" required minlength="3" maxlength="16" pattern="[A-Za-z0-9_]{3,16}"
+              aria-describedby="ingot-java-rule" autocomplete="off" spellcheck="false" placeholder="예: Steve_12">
+            <small id="ingot-java-rule">영문·숫자·밑줄(_) 3~16자</small>
+          </label>
+          <label>
+            띵타이쿤 한글 닉네임 (선택)
+            <input name="displayName" autocomplete="off" placeholder="예: 광부토끼">
+          </label>
+        </fieldset>
         <div class="fields">
           <label>Have<select name="give" required></select></label>
           <label>Want<select name="want" required></select></label>
@@ -93,6 +99,27 @@
         <p id="ingot-post-preview" class="post-preview" hidden></p>
         <p id="ingot-error" role="alert" hidden></p>
         <button class="primary" type="submit" id="ingot-submit">등록</button>
+      </form>
+    </dialog>
+
+    <dialog id="ingot-profile" class="compose" aria-labelledby="ingot-profile-title">
+      <div class="list-title">
+        <h2 id="ingot-profile-title">프로필</h2>
+        <button id="ingot-profile-close" type="button" aria-label="닫기">×</button>
+      </div>
+      <form id="ingot-profile-form" class="new-form">
+        <label>
+          마인크래프트 Java 이름
+          <input name="nickname" required minlength="3" maxlength="16" pattern="[A-Za-z0-9_]{3,16}"
+            autocomplete="off" spellcheck="false" placeholder="예: Steve_12">
+          <small>영문·숫자·밑줄(_) 3~16자</small>
+        </label>
+        <label>
+          띵타이쿤 한글 닉네임 (선택)
+          <input name="displayName" autocomplete="off" placeholder="예: 광부토끼">
+        </label>
+        <p id="ingot-profile-error" role="alert" hidden></p>
+        <button class="primary" type="submit">저장</button>
       </form>
     </dialog>
   </div>
