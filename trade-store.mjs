@@ -42,6 +42,7 @@ export function openTradeStore(path) {
     FROM trades t LEFT JOIN profiles p ON t.owner = p.owner
   `
   const list = db.prepare(listing + ' ORDER BY ' + SORT_ORDERS.get('newest'))
+  const countAll = db.prepare('SELECT count(*) AS count FROM trades')
   const insert = db.prepare(`
     INSERT INTO trades (id, owner, nickname, display_name, give, want, amount, created)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -96,7 +97,9 @@ export function openTradeStore(path) {
       const current = Math.min(page, totalPages)
       const items = db.prepare(listing + where + ' ORDER BY ' + order + ' LIMIT ? OFFSET ?')
         .all(viewer, ...values, PAGE_SIZE, (current - 1) * PAGE_SIZE)
-      return { items, total, page: current, totalPages }
+      // Reserve the same number of row slots for both tabs, even after filtering.
+      const layoutSlots = Math.min(PAGE_SIZE, where ? countAll.get().count : total)
+      return { items, total, page: current, totalPages, layoutSlots }
     },
     create(id, owner, { nickname, displayName, give, want, amount }) {
       insert.run(id, owner, nickname, displayName, give, want, amount, Date.now())

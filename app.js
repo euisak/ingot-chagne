@@ -16,7 +16,7 @@ const profileDialog = find('#ingot-profile')
 const profileForm = find('#ingot-profile-form')
 const claimButton = find('#ingot-claim')
 const results = find('#ingot-results')
-const viewport = find('#ingot-viewport')
+const tradeList = find('#ingot-trade-list')
 const previousPage = find('#ingot-prev')
 const nextPage = find('#ingot-next')
 const tabs = [...document.querySelectorAll('[data-view]')]
@@ -134,12 +134,6 @@ function tradeRow(trade) {
       actions.append(button)
     }
     menu.append(toggle, actions)
-    menu.addEventListener('toggle', () => {
-      if (!menu.open) return
-      // Keep a row menu inside the scrollable list when the trigger is near its bottom.
-      const remaining = viewport.getBoundingClientRect().bottom - toggle.getBoundingClientRect().bottom
-      menu.classList.toggle('opens-up', remaining < actions.offsetHeight + 8)
-    })
     author.append(menu)
   }
 
@@ -180,7 +174,7 @@ function setListBusy(busy) {
   nextPage.disabled = busy || currentPage >= totalPages
 }
 
-async function refresh(page = currentPage, scrollToTop = false) {
+async function refresh(page = currentPage, scrollToResults = false) {
   // Ignore responses for an older tab or filter after a new list request starts.
   const requestId = ++listRequest
   const filters = activeView === 'all' ? appliedFilters : emptyFilters
@@ -193,8 +187,9 @@ async function refresh(page = currentPage, scrollToTop = false) {
     currentPage = data.page
     totalPages = data.totalPages
     totalTrades = data.total
-    if (scrollToTop || currentPage !== page) viewport.scrollTop = 0
+    tradeList.style.setProperty('--trade-slots', data.layoutSlots)
     render()
+    if (scrollToResults) tradeList.scrollIntoView({ block: 'start' })
   } catch (error) {
     if (requestId === listRequest) throw error
   } finally {
@@ -202,8 +197,8 @@ async function refresh(page = currentPage, scrollToTop = false) {
   }
 }
 
-function loadPage(page) {
-  return refresh(page, true).catch(error => showNotice(error.message))
+function loadPage(page, scrollToResults = false) {
+  return refresh(page, scrollToResults).catch(error => showNotice(error.message))
 }
 
 function renderAccount() {
@@ -232,7 +227,7 @@ function selectView(view) {
   filter.inert = view === 'mine'
   find('#ingot-list-label').textContent = view === 'mine' ? '내 교환글' : '교환글'
   renderAccount()
-  return refresh(1, true)
+  return refresh(1)
 }
 
 function showFormError(text) {
@@ -397,8 +392,8 @@ filter.addEventListener('reset', () => queueMicrotask(() => {
 for (const tab of tabs) tab.addEventListener('click', () => {
   if (activeView !== tab.dataset.view) selectView(tab.dataset.view).catch(error => showNotice(error.message))
 })
-previousPage.addEventListener('click', () => loadPage(currentPage - 1))
-nextPage.addEventListener('click', () => loadPage(currentPage + 1))
+previousPage.addEventListener('click', () => loadPage(currentPage - 1, true))
+nextPage.addEventListener('click', () => loadPage(currentPage + 1, true))
 postButton.addEventListener('click', () => openForm())
 find('#ingot-close').addEventListener('click', () => { if (!saving) dialog.close() })
 dialog.addEventListener('cancel', event => { if (saving) event.preventDefault() })
