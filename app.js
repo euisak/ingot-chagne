@@ -300,7 +300,9 @@ function showMatchWarning(matches, key) {
   find('#ingot-match-rows').replaceChildren()
   appendMatchRows(matches)
   matchWarning.hidden = false
-  find('#ingot-match-heading').textContent = '조건이 맞는 교환글이 ' + matches.total + '건 있어요.'
+  const heading = find('#ingot-match-heading')
+  heading.textContent = '조건이 맞는 교환글이 ' + matches.total + '건 있어요.'
+  heading.scrollIntoView({ block: 'nearest' })
 }
 
 moreMatches.addEventListener('click', async () => {
@@ -350,6 +352,7 @@ function openForm(trade) {
   syncInputs(form, find('#ingot-quantity'))
   postButton.setAttribute('aria-expanded', 'true')
   dialog.showModal()
+  find('#ingot-compose-fields').scrollTop = 0
 }
 
 function showProfileError(text) {

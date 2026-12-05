@@ -188,6 +188,9 @@ label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
 .detail-field dt { color: var(--muted); font-size: 13px; }
 .detail-field dd { margin: 3px 0 0; overflow-wrap: anywhere; }
 .new-form { display: grid; gap: 12px; margin-top: 14px; }
+#ingot-compose[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); block-size: min(640px, calc(100dvh - 24px)); overflow: hidden; }
+#ingot-new { grid-template-rows: minmax(0, 1fr) auto; min-block-size: 0; }
+.compose-fields { display: grid; align-content: start; gap: 12px; min-block-size: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 2px; }
 .guest-names { display: grid; gap: 12px; min-width: 0; padding: 0; border: 0; margin: 0; }
 #ingot-close, #ingot-profile-close { min-width: 44px; font-size: 23px; line-height: 1; }
 #ingot-compose .list-title { padding-right: 44px; }

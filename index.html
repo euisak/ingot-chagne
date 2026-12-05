@@ -98,37 +98,39 @@
       </div>
 
       <form id="ingot-new" class="new-form">
-        <fieldset id="ingot-guest-names" class="guest-names">
-          <label>
-            마인크래프트 Java 이름
-            <input name="nickname" required minlength="3" maxlength="16" pattern="[A-Za-z0-9_]{3,16}"
-              aria-describedby="ingot-java-rule" autocomplete="off" spellcheck="false" placeholder="예: Steve_12">
-            <small id="ingot-java-rule">영문·숫자·밑줄(_) 3~16자</small>
-          </label>
-          <label>
-            띵타이쿤 한글 닉네임 (선택)
-            <input name="displayName" autocomplete="off" placeholder="예: 광부토끼">
-          </label>
-        </fieldset>
-        <div class="fields">
-          <label>Have<select name="give" required></select></label>
-          <label>Want<select name="want" required></select></label>
-        </div>
-        <div class="fields">
-          <label>Sets<input name="sets" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="0"></label>
-          <label>Pieces<input name="amount" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="0"></label>
-        </div>
-        <output id="ingot-quantity" aria-live="polite" hidden></output>
-        <p id="ingot-error" role="alert" hidden></p>
-        <section class="match-warning" id="ingot-match-warning" aria-labelledby="ingot-match-heading" hidden>
-          <h3 id="ingot-match-heading" role="status"></h3>
-          <p>내 글을 올리려면 등록을 한 번 더 눌러 주세요.</p>
-          <div class="match-condition" id="ingot-match-condition"></div>
-          <div class="match-list" role="region" aria-label="조건이 맞는 교환글 목록" tabindex="0">
-            <ul id="ingot-match-rows"></ul>
-            <button type="button" id="ingot-match-more" hidden>더 보기</button>
+        <div class="compose-fields" id="ingot-compose-fields">
+          <fieldset id="ingot-guest-names" class="guest-names">
+            <label>
+              마인크래프트 Java 이름
+              <input name="nickname" required minlength="3" maxlength="16" pattern="[A-Za-z0-9_]{3,16}"
+                aria-describedby="ingot-java-rule" autocomplete="off" spellcheck="false" placeholder="예: Steve_12">
+              <small id="ingot-java-rule">영문·숫자·밑줄(_) 3~16자</small>
+            </label>
+            <label>
+              띵타이쿤 한글 닉네임 (선택)
+              <input name="displayName" autocomplete="off" placeholder="예: 광부토끼">
+            </label>
+          </fieldset>
+          <div class="fields">
+            <label>Have<select name="give" required></select></label>
+            <label>Want<select name="want" required></select></label>
           </div>
-        </section>
+          <div class="fields">
+            <label>Sets<input name="sets" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="0"></label>
+            <label>Pieces<input name="amount" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="0"></label>
+          </div>
+          <output id="ingot-quantity" aria-live="polite" hidden></output>
+          <p id="ingot-error" role="alert" hidden></p>
+          <section class="match-warning" id="ingot-match-warning" aria-labelledby="ingot-match-heading" hidden>
+            <h3 id="ingot-match-heading" role="status"></h3>
+            <p>내 글을 올리려면 등록을 한 번 더 눌러 주세요.</p>
+            <div class="match-condition" id="ingot-match-condition"></div>
+            <div class="match-list" role="region" aria-label="조건이 맞는 교환글 목록" tabindex="0">
+              <ul id="ingot-match-rows"></ul>
+              <button type="button" id="ingot-match-more" hidden>더 보기</button>
+            </div>
+          </section>
+        </div>
         <button class="primary" type="submit" id="ingot-submit">등록</button>
       </form>
     </dialog>
