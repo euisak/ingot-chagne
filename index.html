@@ -33,14 +33,6 @@
       <div class="board">
         <form id="ingot-filter" class="filters" aria-labelledby="ingot-filter-heading">
           <h2 id="ingot-filter-heading">상대 교환 조건</h2>
-          <label class="trade-sort">Sort by
-            <select name="sort">
-              <option value="newest">Newest</option>
-              <option value="oldest">Oldest</option>
-              <option value="quantity-asc">Lowest quantity</option>
-              <option value="quantity-desc">Highest quantity</option>
-            </select>
-          </label>
           <label>Offering<select name="give"></select></label>
           <label>Looking for<select name="want"></select></label>
 
@@ -49,6 +41,12 @@
             <div class="quantity-fields">
               <label>Sets<input name="sets" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="0"></label>
               <label>Pieces<input name="amount" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="0"></label>
+              <select name="sort" aria-label="정렬 순서">
+                <option value="newest">Newest</option>
+                <option value="oldest">Oldest</option>
+                <option value="quantity-asc">Lowest</option>
+                <option value="quantity-desc">Highest</option>
+              </select>
             </div>
             <output id="ingot-filter-total" aria-live="polite"></output>
           </fieldset>
