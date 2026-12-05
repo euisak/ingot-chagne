@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { openTradeStore } from './trade-store.mjs'
+import { TradeConflict } from './trade-activity.mjs'
 import { createDiscordAuth } from './discord-auth.mjs'
 import { JAVA_NAME_PATTERN, MAX_QUANTITY, MINERALS, normalizeDisplayName, validPair } from './trade-rules.mjs'
 
@@ -152,6 +153,25 @@ createServer(async (req, res) => {
     if (path === '/trades/page' && req.method === 'GET') {
       return sendJson(res, 200, store.page(owner, readPage(searchParams)))
     }
+    if (path === '/matches' && req.method === 'GET') {
+      return sendJson(res, 200, store.matches(requireOwner(accountOwner)))
+    }
+    if (path === '/matches' && req.method === 'POST') {
+      requireProfile(accountOwner)
+      const { tradeId } = await readJson(req)
+      if (typeof tradeId !== 'string' || !/^[a-f0-9-]{36}$/.test(tradeId)
+        || !store.requestMatch(randomUUID(), accountOwner, tradeId)) {
+        throw new RequestError(404, '이 교환글은 현재 매칭을 신청할 수 없어요.')
+      }
+      return sendJson(res, 201, {})
+    }
+    const matchId = path.match(/^\/matches\/([a-f0-9-]{36})$/)?.[1]
+    if (matchId && req.method === 'PATCH') {
+      requireOwner(accountOwner)
+      const { action } = await readJson(req)
+      if (!store.changeMatch(matchId, accountOwner, action)) throw new RequestError(404, '매칭 기록을 찾을 수 없어요.')
+      return sendJson(res, 200, {})
+    }
 
     const id = path.match(/^\/trades\/([a-f0-9-]{36})$/)?.[1]
     const creating = path === '/trades' && req.method === 'POST'
@@ -180,6 +200,7 @@ createServer(async (req, res) => {
     return sendJson(res, 200, {})
   } catch (error) {
     if (error instanceof RequestError) return sendJson(res, error.status, { error: error.message })
+    if (error instanceof TradeConflict) return sendJson(res, 409, { error: error.message })
     console.error(error)
     return sendJson(res, 500, { error: '잠시 후 다시 시도해 주세요.' })
   }

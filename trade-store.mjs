@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
+import { initializeTradeActivity, openTradeActivity } from './trade-activity.mjs'
 
 const PAGE_SIZE = 20
 const SORT_ORDERS = new Map([
@@ -11,34 +12,49 @@ const SORT_ORDERS = new Map([
 export function openTradeStore(path) {
   const db = new DatabaseSync(path)
   db.exec('PRAGMA busy_timeout = 5000')
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    db.exec(`CREATE TABLE IF NOT EXISTS trades (
-      id TEXT PRIMARY KEY, owner TEXT NOT NULL, nickname TEXT NOT NULL,
-      give TEXT NOT NULL, want TEXT NOT NULL, amount INTEGER NOT NULL,
-      created INTEGER NOT NULL, display_name TEXT NOT NULL DEFAULT ''
-    )`)
-    // Existing databases have only the Java name. Keep it as the display fallback.
-    if (!db.prepare('PRAGMA table_info(trades)').all().some(column => column.name === 'display_name')) {
-      db.exec("ALTER TABLE trades ADD COLUMN display_name TEXT NOT NULL DEFAULT ''")
+  function transaction(run) {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const result = run()
+      db.exec('COMMIT')
+      return result
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
     }
-    db.exec(`CREATE TABLE IF NOT EXISTS profiles (
-      owner TEXT PRIMARY KEY, nickname TEXT NOT NULL, display_name TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS sessions (
-      token_hash TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL
-    );`)
-    db.exec('COMMIT')
+  }
+  try {
+    transaction(() => {
+      db.exec(`CREATE TABLE IF NOT EXISTS trades (
+        id TEXT PRIMARY KEY, owner TEXT NOT NULL, nickname TEXT NOT NULL,
+        give TEXT NOT NULL, want TEXT NOT NULL, amount INTEGER NOT NULL,
+        created INTEGER NOT NULL, display_name TEXT NOT NULL DEFAULT ''
+      )`)
+      // Existing databases have only the Java name. Keep it as the display fallback.
+      if (!db.prepare('PRAGMA table_info(trades)').all().some(column => column.name === 'display_name')) {
+        db.exec("ALTER TABLE trades ADD COLUMN display_name TEXT NOT NULL DEFAULT ''")
+      }
+      db.exec(`CREATE TABLE IF NOT EXISTS profiles (
+        owner TEXT PRIMARY KEY, nickname TEXT NOT NULL, display_name TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS sessions (
+        token_hash TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL
+      );`)
+      initializeTradeActivity(db)
+    })
   } catch (error) {
-    db.exec('ROLLBACK')
     db.close()
     throw error
   }
 
+  const activity = openTradeActivity(db)
+  const getTrade = db.prepare('SELECT id, owner, give, want, amount FROM trades WHERE id = ?')
+  const findOwned = db.prepare('SELECT 1 FROM trades WHERE id = ? AND owner = ?')
+  const available = "NOT EXISTS (SELECT 1 FROM trade_matches m WHERE m.trade_id = t.id AND m.state IN ('accepted', 'completed'))"
   const listing = `
     SELECT t.id, coalesce(p.nickname, t.nickname) AS nickname,
       coalesce(p.display_name, t.display_name) AS displayName,
-      t.give, t.want, t.amount, t.owner = ? AS mine
+      t.give, t.want, t.amount, t.owner = ? AS mine, t.owner LIKE 'discord:%' AS canMatch
     FROM trades t LEFT JOIN profiles p ON t.owner = p.owner
   `
   const list = db.prepare(listing + ' ORDER BY ' + SORT_ORDERS.get('newest'))
@@ -77,6 +93,7 @@ export function openTradeStore(path) {
         conditions.push('t.owner = ?')
         values.push(viewer)
       }
+      if (view !== 'mine') conditions.push(available)
       if (view === 'matches') {
         conditions.push('t.owner <> ?')
         values.push(viewer)
@@ -102,13 +119,45 @@ export function openTradeStore(path) {
       return { items, total, page: current, totalPages, layoutSlots }
     },
     create(id, owner, { nickname, displayName, give, want, amount }) {
-      insert.run(id, owner, nickname, displayName, give, want, amount, Date.now())
+      return transaction(() => {
+        // Keep the limit and insert atomic. The event survives deleting the post.
+        const now = Date.now()
+        activity.checkPostLimit(owner, now)
+        insert.run(id, owner, nickname, displayName, give, want, amount, now)
+        activity.recordPost(id, owner, now)
+      })
     },
     update(id, owner, { nickname, displayName, give, want, amount }) {
-      return update.run(nickname, displayName, give, want, amount, id, owner).changes === 1
+      return transaction(() => {
+        if (!findOwned.get(id, owner)) return false
+        activity.assertUnlocked(id, '수정')
+        const previous = getTrade.get(id)
+        if (previous.give !== give || previous.want !== want || previous.amount !== amount) activity.cancelPending(id)
+        return update.run(nickname, displayName, give, want, amount, id, owner).changes === 1
+      })
     },
     remove(id, owner) {
-      return remove.run(id, owner).changes === 1
+      return transaction(() => {
+        if (!findOwned.get(id, owner)) return false
+        activity.assertUnlocked(id, '삭제')
+        activity.cancelPending(id)
+        return remove.run(id, owner).changes === 1
+      })
+    },
+    requestMatch(matchId, owner, tradeId) {
+      return transaction(() => {
+        const trade = getTrade.get(tradeId)
+        // Only Discord-owned posts can currently receive an authenticated match request.
+        if (!trade?.owner.startsWith('discord:')) return false
+        activity.request(matchId, owner, trade, Date.now())
+        return true
+      })
+    },
+    matches(owner) {
+      return activity.history(owner)
+    },
+    changeMatch(id, owner, action) {
+      return transaction(() => activity.change(id, owner, action))
     },
     profile(owner) {
       return profile.get(owner) ?? null
@@ -130,7 +179,12 @@ export function openTradeStore(path) {
       return owner ? legacyCount.get(owner).count : 0
     },
     claimLegacy(legacyOwner, owner) {
-      return legacyOwner ? claim.run(owner, legacyOwner).changes : 0
+      if (!legacyOwner) return 0
+      return transaction(() => {
+        const moved = claim.run(owner, legacyOwner).changes
+        activity.transferPosts(legacyOwner, owner)
+        return moved
+      })
     },
     close() {
       db.close()

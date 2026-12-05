@@ -166,8 +166,10 @@ label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
 .notice {
   position: fixed;
   z-index: 2;
-  top: 76px;
-  right: max(16px, calc((100vw - 1080px) / 2 + 16px));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
   max-width: min(360px, calc(100% - 32px));
   pointer-events: none;
 }
@@ -187,6 +189,14 @@ label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
 .detail-field { min-width: 0; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; }
 .detail-field dt { color: var(--muted); font-size: 13px; }
 .detail-field dd { margin: 3px 0 0; overflow-wrap: anywhere; }
+#ingot-request-match { width: 100%; margin-top: 12px; }
+.dialog-error { color: #a02b25; margin-top: 8px; }
+#ingot-matches-list { display: grid; gap: 8px; padding: 0; margin: 12px 0 0; list-style: none; }
+.match-history-row { border: 1px solid var(--line); border-radius: 9px; padding: 10px; }
+.match-history-row small { display: block; }
+.match-history-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
+.match-history-actions button { font-size: 13px; }
+@media (max-width: 420px) { header:has(#ingot-matches-open:not([hidden])) { flex-wrap: wrap; } }
 .new-form { display: grid; gap: 12px; margin-top: 14px; }
 #ingot-compose[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); block-size: min(640px, calc(100dvh - 24px)); overflow: hidden; }
 #ingot-new { grid-template-rows: minmax(0, 1fr) auto; min-block-size: 0; }

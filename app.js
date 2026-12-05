@@ -7,6 +7,9 @@ const filter = find('#ingot-filter')
 const form = find('#ingot-new')
 const dialog = find('#ingot-compose')
 const detailDialog = find('#ingot-detail')
+const historyDialog = find('#ingot-matches')
+const historyButton = find('#ingot-matches-open')
+const matchButton = find('#ingot-request-match')
 const postButton = find('#ingot-open')
 const submitButton = find('#ingot-submit')
 const matchWarning = find('#ingot-match-warning')
@@ -37,6 +40,7 @@ let checkedDraft = null
 let matchPage = 1
 let saving = false
 let noticeTimer
+let detailTrade = null
 let session = { enabled: false, signedIn: false, profile: null, legacyCount: 0 }
 
 function node(tag, className, text = '') {
@@ -151,6 +155,10 @@ function tradeRow(trade) {
 }
 
 function openTradeDetail(trade) {
+  detailTrade = trade
+  matchButton.hidden = !(session.profile && trade.canMatch && !trade.mine)
+  matchButton.disabled = false
+  dialogError('#ingot-detail-error', '')
   const fields = [
     ['Offering', ore(trade.give, 'Offering')],
     ['Looking for', ore(trade.want, 'Looking for')],
@@ -169,6 +177,83 @@ function openTradeDetail(trade) {
   }
   detailDialog.showModal()
 }
+
+function dialogError(selector, text) {
+  const message = find(selector)
+  message.textContent = text
+  message.hidden = !text
+}
+
+const matchStatus = {
+  pending: '수락 대기', accepted: '매칭 진행 중', completed: '완료', cancelled: '취소됨', declined: '거절됨',
+}
+
+function historyRow(match) {
+  const row = node('li', 'match-history-row')
+  row.append(node('strong', '', match.counterpart))
+  row.append(node('div', '', match.give + ' → ' + match.want + ' · Total ' + numberFormat.format(match.amount)))
+  row.append(node('small', '', match.state === 'accepted' && match.myDone ? '상대 완료 확인 대기 중' : matchStatus[match.state]))
+  const actions = node('div', 'match-history-actions')
+  const buttons = []
+  if (match.state === 'pending' && match.role === 'author') buttons.push(['accept', '수락'], ['decline', '거절'])
+  if (match.state === 'accepted' || (match.state === 'pending' && match.role === 'requester')) buttons.push(['cancel', '매칭 취소'])
+  if (match.state === 'accepted' && !match.myDone) buttons.push(['complete', '교환 완료'])
+  for (const [action, label] of buttons) {
+    const button = node('button', 'secondary', label)
+    button.type = 'button'
+    button.addEventListener('click', () => changeMatch(match, action, button))
+    actions.append(button)
+  }
+  if (buttons.length) row.append(actions)
+  return row
+}
+
+async function refreshHistory() {
+  const matches = await request('/matches')
+  find('#ingot-matches-list').replaceChildren(...(matches.length
+    ? matches.map(historyRow) : [node('li', 'empty', '아직 매칭 기록이 없어요.')]))
+}
+
+async function changeMatch(match, action, button) {
+  if (action === 'cancel' && !window.confirm('이 매칭을 취소할까요?')) return
+  button.disabled = true
+  dialogError('#ingot-matches-error', '')
+  try {
+    await request('/matches/' + match.id, 'PATCH', { action })
+    await Promise.all([refreshHistory(), refresh()])
+  } catch (error) {
+    dialogError('#ingot-matches-error', error.message)
+  } finally {
+    button.disabled = false
+  }
+}
+
+async function openHistory() {
+  dialogError('#ingot-matches-error', '')
+  find('#ingot-matches-list').replaceChildren()
+  historyDialog.showModal()
+  try {
+    await refreshHistory()
+  } catch (error) {
+    dialogError('#ingot-matches-error', error.message)
+  }
+}
+
+historyButton.addEventListener('click', openHistory)
+matchButton.addEventListener('click', async () => {
+  if (matchButton.disabled) return
+  matchButton.disabled = true
+  dialogError('#ingot-detail-error', '')
+  try {
+    await request('/matches', 'POST', { tradeId: detailTrade.id })
+    detailDialog.close()
+    await openHistory()
+  } catch (error) {
+    dialogError('#ingot-detail-error', error.message)
+  } finally {
+    matchButton.disabled = false
+  }
+})
 
 function centerArrows() {
   // Center each arrow in the actual gap between item labels without moving the columns.
@@ -233,6 +318,7 @@ function renderAccount() {
   loginButton.title = session.enabled ? '' : 'Discord 로그인 설정이 필요해요.'
   loginButton.textContent = session.signedIn ? 'Log out' : 'Log in'
   profileButton.hidden = !session.signedIn
+  historyButton.hidden = !session.signedIn
   claimButton.hidden = activeView !== 'mine' || !session.profile || !session.legacyCount
   claimButton.textContent = '이전 교환글 가져오기 (' + session.legacyCount + ')'
   const guestNames = find('#ingot-guest-names')

@@ -13,6 +13,7 @@
       <span class="mark" aria-hidden="true"></span>
       <strong class="wordmark" lang="en">Ingot Swap</strong>
       <div class="account-actions">
+        <button id="ingot-matches-open" type="button" hidden>매칭 기록</button>
         <button id="ingot-profile-open" type="button" hidden>Profile</button>
         <button id="ingot-auth" type="button" disabled>Log in</button>
       </div>
@@ -89,6 +90,17 @@
         </form>
       </div>
       <dl id="ingot-detail-fields" class="detail-fields"></dl>
+      <p id="ingot-detail-error" class="dialog-error" role="alert" hidden></p>
+      <button id="ingot-request-match" class="primary" type="button" hidden>교환 신청</button>
+    </dialog>
+
+    <dialog id="ingot-matches" class="compose" aria-labelledby="ingot-matches-title">
+      <div class="list-title">
+        <h2 id="ingot-matches-title">매칭 기록</h2>
+        <form method="dialog"><button type="submit" class="detail-close" aria-label="매칭 기록 닫기">×</button></form>
+      </div>
+      <p id="ingot-matches-error" class="dialog-error" role="alert" hidden></p>
+      <ul id="ingot-matches-list"></ul>
     </dialog>
 
     <dialog id="ingot-compose" class="compose" aria-labelledby="ingot-compose-title">
