@@ -105,7 +105,7 @@ label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
 .columns { color: var(--muted); background: var(--surface); padding-block: 7px; border-inline: 1px solid transparent; font-size: 13px; font-weight: 650; }
 .columns-empty { visibility: hidden; }
 .trade-viewport { block-size: clamp(320px, 52svh, 520px); overflow: auto; scrollbar-gutter: stable; }
-.pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; }
+.pagination { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 28px; }
 .pagination button { width: 44px; padding-inline: 0; font-size: 23px; line-height: 1; }
 #ingot-page { min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
 #ingot-results { list-style: none; margin: 7px 0 0; padding: 0; display: grid; gap: 7px; }
