@@ -166,9 +166,9 @@ label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
 .notice {
   position: fixed;
   z-index: 2;
-  bottom: max(24px, env(safe-area-inset-bottom));
+  top: 50%;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   width: max-content;
   max-width: min(360px, calc(100% - 32px));
   pointer-events: none;
