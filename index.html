@@ -81,6 +81,16 @@
     </main>
     <div class="notice" id="ingot-feedback" role="status" aria-atomic="true"></div>
 
+    <dialog id="ingot-detail" class="compose trade-detail" aria-labelledby="ingot-detail-title">
+      <div class="list-title">
+        <h2 id="ingot-detail-title">교환글 상세</h2>
+        <form method="dialog">
+          <button type="submit" class="detail-close" aria-label="상세 닫기">×</button>
+        </form>
+      </div>
+      <dl id="ingot-detail-fields" class="detail-fields"></dl>
+    </dialog>
+
     <dialog id="ingot-compose" class="compose" aria-labelledby="ingot-compose-title">
       <div class="list-title">
         <h2 id="ingot-compose-title">Post</h2>

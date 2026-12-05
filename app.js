@@ -6,6 +6,7 @@ const find = selector => document.querySelector(selector)
 const filter = find('#ingot-filter')
 const form = find('#ingot-new')
 const dialog = find('#ingot-compose')
+const detailDialog = find('#ingot-detail')
 const postButton = find('#ingot-open')
 const submitButton = find('#ingot-submit')
 const matchWarning = find('#ingot-match-warning')
@@ -118,7 +119,8 @@ function tradeRow(trade) {
   }
 
   const author = node('div', 'author')
-  author.append(node('span', 'author-name', trade.displayName || trade.nickname))
+  const name = trade.displayName || trade.nickname
+  author.append(node('span', 'author-name', name))
   if (activeView === 'mine' && trade.mine) {
     const menu = node('details', 'trade-menu')
     // Sharing a name lets the browser keep only one row menu open at a time.
@@ -139,8 +141,33 @@ function tradeRow(trade) {
 
   const arrow = node('span', 'trade-arrow', '→')
   arrow.setAttribute('aria-hidden', 'true')
-  row.append(ore(trade.give, 'Offering'), ore(trade.want, 'Looking for'), quantity, author, arrow)
+  const open = node('button', 'trade-open')
+  open.type = 'button'
+  open.setAttribute('aria-label', name + '의 ' + trade.give + ' → ' + trade.want + ' 교환글 상세 보기')
+  open.setAttribute('aria-haspopup', 'dialog')
+  open.addEventListener('click', () => openTradeDetail(trade))
+  row.append(ore(trade.give, 'Offering'), ore(trade.want, 'Looking for'), quantity, author, arrow, open)
   return row
+}
+
+function openTradeDetail(trade) {
+  const fields = [
+    ['Offering', ore(trade.give, 'Offering')],
+    ['Looking for', ore(trade.want, 'Looking for')],
+    ['Quantity', node('span', 'detail-value', quantityLabel(trade.amount) + (trade.amount >= SET_SIZE
+      ? ' · Total ' + numberFormat.format(trade.amount) : ''))],
+    ['Posted by', node('span', 'detail-value', trade.displayName || trade.nickname)],
+  ]
+  const content = find('#ingot-detail-fields')
+  content.replaceChildren()
+  for (const [label, value] of fields) {
+    const group = node('div', 'detail-field')
+    const description = node('dd', '')
+    description.append(value)
+    group.append(node('dt', '', label), description)
+    content.append(group)
+  }
+  detailDialog.showModal()
 }
 
 function centerArrows() {

@@ -117,8 +117,12 @@ label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
 .pagination button { width: 44px; padding-inline: 0; font-size: 23px; line-height: 1; }
 #ingot-page { min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
 #ingot-results { list-style: none; margin: var(--trade-row-gap) 0 0; padding: 0; display: grid; gap: var(--trade-row-gap); }
-.trade { position: relative; align-items: center; block-size: var(--trade-row-height); padding-block: 10px; border: 1px solid var(--line); border-radius: 11px; }
+.trade { position: relative; align-items: center; block-size: var(--trade-row-height); padding-block: 10px; background: #fafafa; border: 1px solid #dedede; border-radius: 12px; }
+.trade:hover { border-color: #a6a6a6; }
 .trade.own-trade { background: #f3f6fb; border-color: #cfd9e8; }
+.trade.own-trade:hover { border-color: #9dafc7; }
+.trade-open { position: absolute; z-index: 1; inset: 0; width: 100%; border: 0; border-radius: inherit; background: transparent; }
+.trade:has(.trade-menu[open]) { z-index: 3; }
 .ore { display: inline-flex; align-items: center; justify-self: start; gap: 7px; font-weight: 650; }
 /* The three official sprites share the same image at 2× pixel scale. */
 .ore::before { content: ''; flex: 0 0 30px; height: 28px; background: url('/ingots.png') no-repeat var(--sprite-x) -4px / 598px 36px; image-rendering: pixelated; }
@@ -130,8 +134,7 @@ label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
 .total { display: block; font-size: 12px; font-weight: 400; }
 .author { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .author-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.trade-menu { position: relative; flex: none; }
-.trade-menu[open] { z-index: 1; }
+.trade-menu { position: relative; z-index: 2; flex: none; }
 .trade-menu-toggle {
   display: grid;
   place-items: center;
@@ -178,6 +181,12 @@ label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
 
 .compose { width: min(460px, calc(100% - 24px)); max-height: calc(100% - 24px); padding: 18px; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 14px; }
 .compose::backdrop { background: #16161666; }
+.detail-close { width: 44px; border: 0; background: transparent; font-size: 23px; line-height: 1; }
+.detail-close:hover { background: var(--surface); }
+.detail-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0 0; }
+.detail-field { min-width: 0; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; }
+.detail-field dt { color: var(--muted); font-size: 13px; }
+.detail-field dd { margin: 3px 0 0; overflow-wrap: anywhere; }
 .new-form { display: grid; gap: 12px; margin-top: 14px; }
 .guest-names { display: grid; gap: 12px; min-width: 0; padding: 0; border: 0; margin: 0; }
 #ingot-close, #ingot-profile-close { min-width: 44px; font-size: 23px; line-height: 1; }
