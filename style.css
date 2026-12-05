@@ -178,6 +178,11 @@ label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
 #ingot-close, #ingot-profile-close { min-width: 44px; font-size: 23px; line-height: 1; }
 #ingot-java-rule { font-weight: 400; font-size: 12px; }
 #ingot-error, #ingot-profile-error { color: #a02b25; }
+.match-warning { border: 1px solid #cfd9e8; background: #f3f6fb; border-radius: 10px; padding: 12px; }
+.match-warning h3 { font-size: 15px; margin: 0; }
+.match-warning ul { padding-inline-start: 19px; margin-block: 8px; }
+.match-warning li { overflow-wrap: anywhere; }
+.match-warning p { font-size: 13px; color: var(--muted); }
 
 @media (max-width: 620px) {
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }

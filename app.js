@@ -8,6 +8,7 @@ const form = find('#ingot-new')
 const dialog = find('#ingot-compose')
 const postButton = find('#ingot-open')
 const submitButton = find('#ingot-submit')
+const matchWarning = find('#ingot-match-warning')
 const loginButton = find('#ingot-auth')
 const profileButton = find('#ingot-profile-open')
 const profileDialog = find('#ingot-profile')
@@ -30,6 +31,7 @@ let listRequest = 0
 let activeView = 'all'
 let appliedFilters = emptyFilters
 let editingId = null
+let checkedDraft = null
 let saving = false
 let noticeTimer
 let session = { enabled: false, signedIn: false, profile: null, legacyCount: 0 }
@@ -237,6 +239,23 @@ function showFormError(text) {
   error.hidden = !text
 }
 
+function clearMatchWarning() {
+  checkedDraft = null
+  matchWarning.hidden = true
+  submitButton.textContent = editingId ? '저장' : '등록'
+}
+
+function showMatchWarning({ items, total }, key) {
+  checkedDraft = key
+  find('#ingot-match-rows').replaceChildren(...items.slice(0, 3).map(trade => {
+    const author = trade.displayName || trade.nickname
+    return node('li', '', trade.give + ' → ' + trade.want + ' · Total ' + numberFormat.format(trade.amount) + ' · ' + author)
+  }))
+  matchWarning.hidden = false
+  find('#ingot-match-heading').textContent = '조건이 맞는 교환글이 ' + total + '건 있어요.'
+  submitButton.textContent = '내 글도 등록'
+}
+
 function draft() {
   const amount = syncInputs(form, find('#ingot-quantity'))
   const { give, want } = form.elements
@@ -260,7 +279,7 @@ function openForm(trade) {
     form.elements.amount.value = pieces || ''
   }
   find('#ingot-compose-title').textContent = trade ? '교환글 수정' : 'Post'
-  submitButton.textContent = trade ? '저장' : '등록'
+  clearMatchWarning()
   showFormError('')
   syncInputs(form, find('#ingot-quantity'))
   postButton.setAttribute('aria-expanded', 'true')
@@ -363,6 +382,7 @@ dialog.addEventListener('close', () => {
 
 form.addEventListener('input', () => {
   showFormError('')
+  clearMatchWarning()
   syncInputs(form, find('#ingot-quantity'))
 })
 form.addEventListener('submit', async event => {
@@ -376,6 +396,20 @@ form.addEventListener('submit', async event => {
 
   saving = submitButton.disabled = true
   try {
+    if (!editingId) {
+      const params = new URLSearchParams({ view: 'matches', give: data.give, want: data.want, amount: data.amount })
+      const key = params.toString()
+      if (checkedDraft !== key) {
+        // This check is advisory: a compatible post never blocks creating a new listing.
+        const matches = await request('/trades/page?' + params)
+        const current = draft()
+        if (Object.keys(data).some(field => current[field] !== data[field])) return
+        if (matches.total) {
+          showMatchWarning(matches, key)
+          return
+        }
+      }
+    }
     const payload = session.signedIn ? { give: data.give, want: data.want, amount: data.amount } : data
     await request(editingId ? '/trades/' + editingId : '/trades', editingId ? 'PUT' : 'POST', payload)
   } catch (error) {

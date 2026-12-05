@@ -76,8 +76,12 @@ export function openTradeStore(path) {
         conditions.push('t.owner = ?')
         values.push(viewer)
       }
+      if (view === 'matches') {
+        conditions.push('t.owner <> ?')
+        values.push(viewer)
+      }
       // Apply the author's Offering / Looking for filters before counting or slicing.
-      if (view === 'all') {
+      if (view !== 'mine') {
         for (const [column, value] of [['give', give], ['want', want], ['amount', amount]]) {
           if (!value) continue
           conditions.push('t.' + column + ' = ?')

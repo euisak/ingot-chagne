@@ -89,11 +89,16 @@ function readPage(params) {
   const want = params.get('want') ?? ''
   const amount = Number(params.get('amount') ?? 0)
   const page = Number(params.get('page') ?? 1)
-  if (!['all', 'mine'].includes(view)
+  if (!['all', 'mine', 'matches'].includes(view)
     || (give && !MINERALS.includes(give)) || (want && !MINERALS.includes(want))
     || !Number.isSafeInteger(amount) || amount < 0 || amount > MAX_QUANTITY
     || !Number.isSafeInteger(page) || page < 1) {
     throw new RequestError(400, '검색 조건이나 페이지 번호를 확인해 주세요.')
+  }
+  if (view === 'matches') {
+    if (!validPair(give, want) || amount === 0) throw new RequestError(400, '교환 품목과 수량을 확인해 주세요.')
+    // A candidate offers what the draft wants and wants what the draft offers.
+    return { view, give: want, want: give, amount, page, sort: 'newest' }
   }
   return { view, give, want, amount, page, sort: params.get('sort') }
 }
