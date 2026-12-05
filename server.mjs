@@ -1,88 +1,104 @@
 import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
+import { openTradeStore } from './trade-store.mjs'
+import { JAVA_NAME_PATTERN, MAX_QUANTITY, normalizeDisplayName, validPair } from './trade-rules.mjs'
 
 const data = new URL('./data/', import.meta.url)
 mkdirSync(data, { recursive: true })
-const db = new DatabaseSync(new URL('trades.db', data))
-db.exec(`CREATE TABLE IF NOT EXISTS trades (
-  id TEXT PRIMARY KEY, owner TEXT NOT NULL, nickname TEXT NOT NULL,
-  give TEXT NOT NULL, want TEXT NOT NULL, amount INTEGER NOT NULL,
-  created INTEGER NOT NULL
-)`)
-const minerals = ['코룸', '리프톤', '세렌트']
+const store = openTradeStore(process.env.INGOT_SWAP_DB || new URL('trades.db', data))
 const assets = new Map([
-  ['/', ['index.html', 'text/html']],
-  ['/app.js', ['app.js', 'text/javascript']],
-  ['/style.css', ['style.css', 'text/css']],
+  ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/trade-rules.mjs', ['trade-rules.mjs', 'text/javascript; charset=utf-8']],
+  ['/style.css', ['style.css', 'text/css; charset=utf-8']],
+  ['/ingots.png', ['ingots.png', 'image/png']],
 ])
 
-createServer(async (req, res) => {
-  const path = new URL(req.url, 'http://localhost').pathname
-  const respond = (status, payload) => {
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify(payload))
+class RequestError extends Error {
+  constructor(status, message) {
+    super(message)
+    this.status = status
+  }
+}
+
+function sendJson(res, status, payload) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+  res.end(JSON.stringify(payload))
+}
+
+async function readTrade(req) {
+  const chunks = []
+  let bytes = 0
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    bytes += chunk.length
+    if (bytes > 4096) {
+      req.resume()
+      throw new RequestError(413, '입력이 너무 길어요.')
+    }
+    chunks.push(chunk)
   }
 
+  let data
   try {
-    if (req.method === 'GET' && assets.has(path)) {
-      const [file, type] = assets.get(path)
-      res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' })
-      return res.end(readFileSync(new URL(file, import.meta.url)))
+    data = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  } catch {
+    throw new RequestError(400, '입력을 확인해 주세요.')
+  }
+  const { nickname, displayName = '', give, want, amount } = data ?? {}
+  if (typeof nickname !== 'string' || !JAVA_NAME_PATTERN.test(nickname) || nickname.length !== nickname.trim().length) {
+    throw new RequestError(400, 'Java 이름은 영문·숫자·밑줄(_) 3~16자로 입력해 주세요.')
+  }
+  if (typeof displayName !== 'string' || /[\p{Cc}\p{Cf}]/u.test(displayName.trim())) {
+    throw new RequestError(400, '띵타이쿤 닉네임을 확인해 주세요.')
+  }
+  if (!validPair(give, want) || !Number.isSafeInteger(amount) || amount < 1 || amount > MAX_QUANTITY) {
+    throw new RequestError(400, '서로 다른 주괴를 고르고 수량을 확인해 주세요.')
+  }
+  return { nickname, displayName: normalizeDisplayName(displayName), give, want, amount }
+}
+
+createServer(async (req, res) => {
+  try {
+    const path = new URL(req.url, 'http://localhost').pathname
+    const asset = assets.get(path)
+    if (req.method === 'GET' && asset) {
+      const [file, contentType] = asset
+      const body = readFileSync(new URL(file, import.meta.url))
+      res.writeHead(200, { 'Content-Type': contentType })
+      return res.end(body)
     }
 
+    // A browser cookie owns posts until Discord sign-in is connected.
     const owner = req.headers.cookie?.match(/(?:^|;\s*)trade_owner=([a-f0-9-]{36})(?:;|$)/)?.[1]
-    if (path === '/trades' && req.method === 'GET') {
-      return respond(200, db.prepare(`
-        SELECT id, nickname, give, want, amount, owner = ? AS mine
-        FROM trades ORDER BY created DESC
-      `).all(owner ?? ''))
-    }
+    if (path === '/trades' && req.method === 'GET') return sendJson(res, 200, store.list(owner))
 
     const id = path.match(/^\/trades\/([a-f0-9-]{36})$/)?.[1]
     const creating = path === '/trades' && req.method === 'POST'
     const editing = id && req.method === 'PUT'
     const deleting = id && req.method === 'DELETE'
-    if (!creating && !editing && !deleting) return respond(404, { error: '페이지를 찾을 수 없어요.' })
+    if (!creating && !editing && !deleting) throw new RequestError(404, '페이지를 찾을 수 없어요.')
     if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '')) {
-      return respond(415, { error: '요청 형식이 올바르지 않아요.' })
-    }
-    if (!creating && (!owner || !db.prepare('SELECT 1 FROM trades WHERE id = ? AND owner = ?').get(id, owner))) {
-      return respond(404, { error: '내 교환글을 찾을 수 없어요.' })
-    }
-    if (deleting) {
-      db.prepare('DELETE FROM trades WHERE id = ? AND owner = ?').run(id, owner)
-      return respond(200, {})
+      throw new RequestError(415, '요청 형식이 올바르지 않아요.')
     }
 
-    let body = ''
-    for await (const chunk of req) {
-      body += chunk
-      if (body.length > 4096) return respond(413, { error: '입력이 너무 길어요.' })
+    if (creating) {
+      const trade = await readTrade(req)
+      const author = owner ?? randomUUID()
+      store.create(randomUUID(), author, trade)
+      if (!owner) res.setHeader('Set-Cookie', 'trade_owner=' + author + '; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000')
+      return sendJson(res, 201, {})
     }
-    let trade
-    try { trade = JSON.parse(body) } catch { return respond(400, { error: '입력을 확인해 주세요.' }) }
-    const { nickname, give, want, amount } = trade ?? {}
-    if (typeof nickname !== 'string' || !/^[a-zA-Z0-9_]{3,16}$/.test(nickname)
-      || !minerals.includes(give) || !minerals.includes(want) || give === want
-      || !Number.isSafeInteger(amount) || amount < 1 || amount > 1000000) {
-      return respond(400, { error: '닉네임, 서로 다른 주괴, 1~1,000,000개의 수량을 확인해 주세요.' })
-    }
-    if (editing) {
-      db.prepare('UPDATE trades SET nickname = ?, give = ?, want = ?, amount = ? WHERE id = ? AND owner = ?')
-        .run(nickname, give, want, amount, id, owner)
-      return respond(200, {})
-    }
-    const newOwner = owner ?? randomUUID()
-    db.prepare('INSERT INTO trades VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(randomUUID(), newOwner, nickname, give, want, amount, Date.now())
-    if (!owner) res.setHeader('Set-Cookie', 'trade_owner=' + newOwner + '; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000')
-    return respond(201, {})
+
+    if (!owner) throw new RequestError(404, '내 교환글을 찾을 수 없어요.')
+    const changed = editing ? store.update(id, owner, await readTrade(req)) : store.remove(id, owner)
+    if (!changed) throw new RequestError(404, '내 교환글을 찾을 수 없어요.')
+    return sendJson(res, 200, {})
   } catch (error) {
+    if (error instanceof RequestError) return sendJson(res, error.status, { error: error.message })
     console.error(error)
-    respond(500, { error: '잠시 후 다시 시도해 주세요.' })
+    return sendJson(res, 500, { error: '잠시 후 다시 시도해 주세요.' })
   }
-}).listen(process.env.PORT || 3000, '127.0.0.1', function () {
+}).listen(Number(process.env.PORT ?? 3000), '127.0.0.1', function () {
   console.log('http://127.0.0.1:' + this.address().port)
 })

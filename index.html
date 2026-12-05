@@ -1,48 +1,100 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>띵타이쿤 주괴 교환소</title>
-<link rel="stylesheet" href="/style.css">
-<script type="module" src="/app.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ingot Swap</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
 </head>
 <body>
-<header><div class="wrap"><span class="brand">띵타이쿤 온라인</span><h1>주괴 교환소</h1><p>코룸, 리프톤, 세렌트 주괴를 같은 수량으로 교환해요.</p></div></header>
-<main class="wrap">
-<section>
-<h2>교환글 찾기</h2>
-<form id="search">
-<div class="pair">
-<label>내가 줄 주괴<select name="give" class="minerals"></select></label>
-<label>내가 받을 주괴<select name="want" class="minerals"></select></label>
-</div>
-<div class="pair">
-<label>내가 교환할 수량 (선택)<input name="amount" type="number" min="1" max="1000000" placeholder="개수"></label>
-<label class="check"><input type="checkbox" name="exact"> 같은 수량만 보기</label>
-</div>
-</form>
-<p id="count" role="status"></p>
-<ul id="results"></ul>
-</section>
-<section>
-<h2 id="form-title">교환글 등록</h2>
-<form id="post">
-<label>마인크래프트 닉네임<input name="nickname" required pattern="[A-Za-z0-9_]{3,16}" maxlength="16" autocomplete="off" placeholder="예: Steve"></label>
-<div class="pair">
-<label>줄 주괴<select name="give" class="minerals" required></select></label>
-<label>받을 주괴<select name="want" class="minerals" required></select></label>
-</div>
-<label>수량 입력 방식<select name="unit"><option value="items">개수</option><option value="sets">세트 + 낱개</option></select></label>
-<div class="pair">
-<label id="set-field" hidden>세트 (1세트 = 64개)<input name="sets" type="number" min="0" value="0" disabled></label>
-<label><span id="amount-label">교환 수량</span><input name="amount" type="number" min="1" max="1000000" required></label>
-</div>
-<output id="preview"></output>
-<div class="actions"><button id="submit">교환글 등록</button><button type="button" id="cancel" hidden>수정 취소</button></div>
-</form>
-</section>
-<p id="notice" role="status"></p>
-</main>
+  <div id="ingot-preview">
+    <header>
+      <span class="mark" aria-hidden="true"></span>
+      <strong class="wordmark" lang="en">Ingot Swap</strong>
+      <button id="ingot-auth" type="button" disabled title="Discord 로그인 준비 중">Log in</button>
+    </header>
+
+    <main>
+      <div class="headline">
+        <h1>주괴 교환</h1>
+        <button class="primary" id="ingot-open" type="button" aria-haspopup="dialog"
+          aria-controls="ingot-compose" aria-expanded="false">+ Post</button>
+      </div>
+
+      <nav class="views" aria-label="교환글 보기">
+        <button type="button" data-view="all" aria-pressed="true">All posts</button>
+        <button type="button" data-view="mine" aria-pressed="false">My posts</button>
+      </nav>
+
+      <div class="board">
+        <form id="ingot-filter" class="filters" aria-labelledby="ingot-filter-heading">
+          <h2 id="ingot-filter-heading">상대 교환 조건</h2>
+          <label>Offering<select name="give"></select></label>
+          <label>Looking for<select name="want"></select></label>
+
+          <fieldset class="filter-quantity">
+            <legend class="visually-hidden">교환 수량 (선택)</legend>
+            <div class="quantity-fields">
+              <label>Sets<input name="sets" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="0"></label>
+              <label>Pieces<input name="amount" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="0"></label>
+            </div>
+            <output id="ingot-filter-total" aria-live="polite"></output>
+          </fieldset>
+
+          <div class="filter-actions">
+            <button class="primary" type="submit">Apply</button>
+            <button class="secondary reset-filter" type="reset" aria-label="필터 초기화" title="필터 초기화">↻</button>
+          </div>
+        </form>
+
+        <section class="market" aria-label="교환글 목록">
+          <div class="list-title">
+            <h2><span id="ingot-list-label">교환글</span> <span id="ingot-count"></span></h2>
+          </div>
+          <div class="columns" id="ingot-columns" aria-hidden="true" hidden>
+            <span>Offering</span>
+            <span>Looking for</span>
+            <span>Quantity</span>
+            <span>Posted by</span>
+          </div>
+          <p class="feedback" id="ingot-feedback" role="status" hidden></p>
+          <ul id="ingot-results" aria-live="polite"></ul>
+        </section>
+      </div>
+    </main>
+
+    <dialog id="ingot-compose" class="compose" aria-labelledby="ingot-compose-title">
+      <div class="list-title">
+        <h2 id="ingot-compose-title">Post</h2>
+        <button type="button" class="secondary" id="ingot-close" aria-label="닫기">×</button>
+      </div>
+
+      <form id="ingot-new" class="new-form">
+        <label>
+          마인크래프트 Java 이름
+          <input name="nickname" required minlength="3" maxlength="16" pattern="[A-Za-z0-9_]{3,16}"
+            aria-describedby="ingot-java-rule" autocomplete="off" spellcheck="false" placeholder="예: Steve_12">
+          <small id="ingot-java-rule">영문·숫자·밑줄(_) 3~16자</small>
+        </label>
+        <label>
+          띵타이쿤 한글 닉네임 (선택)
+          <input name="displayName" autocomplete="off" placeholder="예: 광부토끼">
+        </label>
+        <div class="fields">
+          <label>Have<select name="give" required></select></label>
+          <label>Want<select name="want" required></select></label>
+        </div>
+        <div class="fields">
+          <label>Sets<input name="sets" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="0"></label>
+          <label>Pieces<input name="amount" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="0"></label>
+        </div>
+        <output id="ingot-quantity" aria-live="polite" hidden></output>
+        <p id="ingot-post-preview" class="post-preview" hidden></p>
+        <p id="ingot-error" role="alert" hidden></p>
+        <button class="primary" type="submit" id="ingot-submit">등록</button>
+      </form>
+    </dialog>
+  </div>
 </body>
 </html>

@@ -1,76 +1,155 @@
-const post = document.querySelector('#post')
-const search = document.querySelector('#search')
-const results = document.querySelector('#results')
-const notice = document.querySelector('#notice')
-const cancel = document.querySelector('#cancel')
-const submit = document.querySelector('#submit')
-const minerals = ['코룸', '리프톤', '세렌트']
+import {
+  JAVA_NAME_PATTERN, MINERALS, SET_SIZE, normalizeDisplayName, totalPieces, validPair,
+} from './trade-rules.mjs'
+
+const find = selector => document.querySelector(selector)
+const filter = find('#ingot-filter')
+const form = find('#ingot-new')
+const dialog = find('#ingot-compose')
+const postButton = find('#ingot-open')
+const submitButton = find('#ingot-submit')
+const results = find('#ingot-results')
+const tabs = [...document.querySelectorAll('[data-view]')]
+const spriteClasses = ['corum', 'lifton', 'serent']
+const numberFormat = new Intl.NumberFormat('en-US')
+const emptyFilters = { give: '', want: '', amount: 0 }
+
 let trades = []
-let editing = null
-let busy = false
+let activeView = 'all'
+let appliedFilters = emptyFilters
+let editingId = null
+let saving = false
 
-document.querySelectorAll('.minerals').forEach(select => {
-  select.add(new Option(select.required ? '선택' : '전체', ''))
-  minerals.forEach(mineral => select.add(new Option(mineral + ' 주괴', mineral)))
-})
-
-function format(amount) {
-  const sets = Math.floor(amount / 64)
-  const rest = amount % 64
-  if (!sets) return rest + '개'
-  return sets + '세트' + (rest ? ' ' + rest + '개' : '')
+function node(tag, className, text = '') {
+  const element = document.createElement(tag)
+  element.className = className
+  element.textContent = text
+  return element
 }
 
-async function request(path, method = 'GET', body) {
+async function request(path, method = 'GET', payload) {
   const response = await fetch(path, {
     method,
-    headers: method === 'GET' ? {} : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: method === 'GET' ? undefined : { 'Content-Type': 'application/json' },
+    body: payload === undefined ? undefined : JSON.stringify(payload),
   })
   const data = await response.json()
-  if (!response.ok) throw new Error(data.error)
+  if (!response.ok) throw new Error(data.error || '잠시 후 다시 시도해 주세요.')
   return data
 }
 
-function render() {
-  const filters = new FormData(search)
-  const amount = Number(filters.get('amount'))
-  search.elements.exact.disabled = amount < 1
-  const visible = trades.filter(trade =>
-    (!filters.get('give') || filters.get('give') === trade.want)
-    && (!filters.get('want') || filters.get('want') === trade.give)
-    && (!amount || !filters.has('exact') || trade.amount === amount),
-  )
-  if (amount) visible.sort((a, b) => Number(b.amount === amount) - Number(a.amount === amount))
-  document.querySelector('#count').textContent = visible.length + '건'
-  results.replaceChildren()
-  if (!visible.length) {
-    const empty = document.createElement('li')
-    empty.textContent = '조건에 맞는 교환글이 없어요.'
-    results.append(empty)
+function showNotice(text) {
+  const notice = find('#ingot-feedback')
+  notice.textContent = text
+  notice.hidden = !text
+}
+
+function initInputs(target, placeholder) {
+  for (const field of [target.elements.give, target.elements.want]) {
+    field.add(new Option(placeholder, ''))
+    for (const mineral of MINERALS) field.add(new Option(mineral, mineral))
   }
-  for (const trade of visible) {
-    const row = document.createElement('li')
-    const details = document.createElement('strong')
-    details.textContent = trade.give + ' 주괴 → ' + trade.want + ' 주괴'
-    const summary = document.createElement('span')
-    summary.textContent = format(trade.amount) + '씩 · ' + trade.nickname
-    row.append(details, summary)
-    if (trade.mine) {
-      const actions = document.createElement('div')
-      actions.className = 'actions'
-      for (const [action, label] of [['edit', '수정'], ['delete', '등록 취소']]) {
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.dataset.action = action
-        button.dataset.id = trade.id
-        button.textContent = label
-        actions.append(button)
-      }
-      row.append(actions)
+  for (const input of target.querySelectorAll('input[inputmode="numeric"]')) {
+    input.addEventListener('input', () => {
+      // Keep the cursor in place when typing or pasting removes non-digits.
+      const digits = input.value.replace(/[^0-9]/g, '')
+      if (digits === input.value) return
+      const caret = input.value.slice(0, input.selectionStart).replace(/[^0-9]/g, '').length
+      input.value = digits
+      input.setSelectionRange(caret, caret)
+    })
+  }
+}
+
+function syncInputs(target, output) {
+  const { give, want, sets, amount } = target.elements
+  for (const [field, other] of [[give, want], [want, give]]) {
+    for (const option of field.options) {
+      option.hidden = option.disabled = Boolean(option.value && option.value === other.value)
     }
-    results.append(row)
   }
+  const total = totalPieces(sets.value, amount.value)
+  output.textContent = total === null ? '수량을 확인해 주세요.'
+    : total > 0 ? 'Total ' + numberFormat.format(total) : ''
+  // In the filter, preserve the total's space before a value is entered.
+  if (target === form) output.hidden = !output.textContent
+  return total
+}
+
+function quantityLabel(amount) {
+  const sets = Math.floor(amount / SET_SIZE)
+  if (!sets) return numberFormat.format(amount)
+  const pieces = amount % SET_SIZE
+  return sets + (sets === 1 ? ' Set' : ' Sets') + (pieces ? ' + ' + pieces : '')
+}
+
+function visibleTrades() {
+  if (activeView === 'mine') return trades.filter(trade => trade.mine)
+
+  // Search and display are both in the author's order: offering, then looking for.
+  const { give, want, amount } = appliedFilters
+  return trades.filter(trade => !trade.mine
+    && (!give || trade.give === give)
+    && (!want || trade.want === want)
+    && (!amount || trade.amount === amount))
+}
+
+function ore(mineral, label) {
+  const badge = node('span', 'ore ' + spriteClasses[MINERALS.indexOf(mineral)], mineral)
+  badge.setAttribute('aria-label', label + ': ' + mineral)
+  return badge
+}
+
+function tradeRow(trade) {
+  const row = node('li', 'trade')
+  const quantity = node('div', 'qty', quantityLabel(trade.amount))
+  if (trade.amount >= SET_SIZE) {
+    quantity.append(node('small', 'total', 'Total ' + numberFormat.format(trade.amount)))
+  }
+
+  const author = node('div', 'author')
+  author.append(node('span', 'author-name', trade.displayName || trade.nickname))
+  if (trade.mine) {
+    const actions = node('div', 'trade-actions')
+    for (const [action, label] of [['edit', '수정'], ['cancel', '등록 취소']]) {
+      const button = node('button', 'secondary', label)
+      button.type = 'button'
+      button.dataset.action = action
+      button.dataset.id = trade.id
+      actions.append(button)
+    }
+    author.append(actions)
+  }
+
+  const arrow = node('span', 'trade-arrow', '→')
+  arrow.setAttribute('aria-hidden', 'true')
+  row.append(ore(trade.give, 'Offering'), ore(trade.want, 'Looking for'), quantity, author, arrow)
+  return row
+}
+
+function centerArrows() {
+  // Center each arrow in the actual gap between item labels without moving the columns.
+  const positions = [...results.querySelectorAll('.trade')].map(row => {
+    const [offered, wanted] = row.querySelectorAll('.ore')
+    const center = (offered.getBoundingClientRect().right + wanted.getBoundingClientRect().left) / 2
+    return {
+      arrow: row.querySelector('.trade-arrow'),
+      offset: center - row.getBoundingClientRect().left - row.clientLeft,
+    }
+  })
+  for (const { arrow, offset } of positions) arrow.style.left = offset + 'px'
+}
+
+function render() {
+  const shown = visibleTrades()
+  find('#ingot-count').textContent = shown.length
+  find('#ingot-columns').hidden = shown.length === 0
+  results.replaceChildren(...shown.map(tradeRow))
+  if (!shown.length) {
+    results.append(node('li', 'empty', activeView === 'mine'
+      ? '아직 작성한 교환글이 없어요.' : '조건에 맞는 교환글이 없어요.'))
+  }
+  centerArrows()
 }
 
 async function refresh() {
@@ -78,79 +157,130 @@ async function refresh() {
   render()
 }
 
-function quantity() {
-  return Number(post.elements.amount.value)
-    + (post.elements.unit.value === 'sets' ? 64 * Number(post.elements.sets.value) : 0)
+function selectView(view) {
+  activeView = view
+  for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.view === view))
+  filter.hidden = view === 'mine'
+  find('#ingot-list-label').textContent = view === 'mine' ? '내 교환글' : '교환글'
+  render()
 }
 
-function updateQuantity() {
-  const sets = post.elements.unit.value === 'sets'
-  document.querySelector('#set-field').hidden = !sets
-  post.elements.sets.disabled = !sets
-  post.elements.amount.min = sets ? 0 : 1
-  post.elements.amount.max = sets ? 63 : 1000000
-  document.querySelector('#amount-label').textContent = sets ? '낱개' : '교환 수량'
-  const amount = quantity()
-  document.querySelector('#preview').textContent = amount > 0 ? '서로 ' + format(amount) + '씩 교환' : ''
+function showFormError(text) {
+  const error = find('#ingot-error')
+  error.textContent = text
+  error.hidden = !text
 }
 
-function setForm(trade) {
-  post.reset()
-  editing = trade?.id ?? null
+function draft() {
+  const amount = syncInputs(form, find('#ingot-quantity'))
+  const { nickname, displayName, give, want } = Object.fromEntries(new FormData(form))
+  const author = normalizeDisplayName(displayName)
+  const valid = JAVA_NAME_PATTERN.test(nickname) && validPair(give, want) && amount > 0
+  const preview = find('#ingot-post-preview')
+  preview.hidden = !valid
+  preview.textContent = valid ? give + ' → ' + want + ' · ' + (author || nickname) : ''
+  return { nickname, displayName: author, give, want, amount }
+}
+
+function openForm(trade) {
+  editingId = trade?.id ?? null
+  form.reset()
   if (trade) {
-    for (const name of ['nickname', 'give', 'want', 'amount']) post.elements[name].value = trade[name]
+    for (const field of ['nickname', 'displayName', 'give', 'want']) {
+      form.elements[field].value = trade[field]
+    }
+    const sets = Math.floor(trade.amount / SET_SIZE)
+    const pieces = trade.amount % SET_SIZE
+    form.elements.sets.value = sets || ''
+    form.elements.amount.value = pieces || ''
   }
-  submit.textContent = trade ? '수정 저장' : '교환글 등록'
-  document.querySelector('#form-title').textContent = submit.textContent
-  cancel.hidden = !trade
-  updateQuantity()
+  find('#ingot-compose-title').textContent = trade ? '교환글 수정' : 'Post'
+  submitButton.textContent = trade ? '저장' : '등록'
+  showFormError('')
+  draft()
+  postButton.setAttribute('aria-expanded', 'true')
+  dialog.showModal()
 }
 
-async function save(action, message) {
-  if (busy) return
-  busy = true
-  submit.disabled = true
-  try {
-    await action()
-    notice.textContent = message
-    await refresh()
-  } catch (error) {
-    notice.textContent = error.message
-  } finally {
-    busy = false
-    submit.disabled = false
-  }
-}
-
-post.addEventListener('input', updateQuantity)
-search.addEventListener('input', render)
-cancel.addEventListener('click', () => setForm())
-post.addEventListener('submit', event => {
+initInputs(filter, 'All')
+initInputs(form, '선택')
+filter.addEventListener('input', () => syncInputs(filter, find('#ingot-filter-total')))
+filter.addEventListener('submit', event => {
   event.preventDefault()
-  const { nickname, give, want } = Object.fromEntries(new FormData(post))
-  const amount = quantity()
-  if (give === want || amount < 1 || amount > 1000000) {
-    notice.textContent = '서로 다른 주괴를 고르고 수량을 확인해 주세요.'
+  const amount = syncInputs(filter, find('#ingot-filter-total'))
+  if (amount === null) return
+  appliedFilters = { give: filter.elements.give.value, want: filter.elements.want.value, amount }
+  render()
+})
+filter.addEventListener('reset', () => queueMicrotask(() => {
+  appliedFilters = emptyFilters
+  syncInputs(filter, find('#ingot-filter-total'))
+  render()
+}))
+
+for (const tab of tabs) tab.addEventListener('click', () => selectView(tab.dataset.view))
+postButton.addEventListener('click', () => openForm())
+find('#ingot-close').addEventListener('click', () => { if (!saving) dialog.close() })
+dialog.addEventListener('cancel', event => { if (saving) event.preventDefault() })
+dialog.addEventListener('close', () => {
+  postButton.setAttribute('aria-expanded', 'false')
+  postButton.focus()
+})
+
+form.addEventListener('input', () => {
+  showFormError('')
+  draft()
+})
+form.addEventListener('submit', async event => {
+  event.preventDefault()
+  if (saving) return
+  const data = draft()
+  if (!JAVA_NAME_PATTERN.test(data.nickname) || !validPair(data.give, data.want) || !data.amount) {
+    showFormError('Java 이름, 주괴와 수량을 확인해 주세요.')
     return
   }
-  const id = editing
-  save(async () => {
-    await request(id ? '/trades/' + id : '/trades', id ? 'PUT' : 'POST', { nickname, give, want, amount })
-    setForm()
-  }, id ? '수정했어요.' : '교환글을 등록했어요.')
-})
 
-results.addEventListener('click', event => {
-  const button = event.target.closest('button[data-id]')
-  if (!button || busy) return
-  if (button.dataset.action === 'edit') {
-    setForm(trades.find(trade => trade.id === button.dataset.id))
-    post.elements.nickname.focus()
-  } else if (confirm('이 교환글을 취소할까요?')) {
-    save(async () => {
-      await request('/trades/' + button.dataset.id, 'DELETE')
-      if (editing === button.dataset.id) setForm()
-    }, '교환글을 취소했어요.')
+  saving = submitButton.disabled = true
+  try {
+    await request(editingId ? '/trades/' + editingId : '/trades', editingId ? 'PUT' : 'POST', data)
+  } catch (error) {
+    showFormError(error.message)
+    return
+  } finally {
+    saving = submitButton.disabled = false
+  }
+  dialog.close()
+  selectView('mine')
+  try {
+    await refresh()
+    showNotice('교환글을 저장했어요.')
+  } catch {
+    showNotice('교환글은 저장됐어요. 목록을 불러오려면 페이지를 새로고침해 주세요.')
   }
 })
-refresh().catch(error => { notice.textContent = error.message })
+
+results.addEventListener('click', async event => {
+  const button = event.target.closest('button[data-action]')
+  if (!button) return
+  const trade = trades.find(post => post.id === button.dataset.id)
+  if (!trade?.mine) return
+  if (button.dataset.action === 'edit') {
+    openForm(trade)
+    return
+  }
+  if (!window.confirm('이 교환글을 취소할까요?')) return
+  button.disabled = true
+  try {
+    await request('/trades/' + trade.id, 'DELETE')
+    trades = trades.filter(post => post.id !== trade.id)
+    render()
+    showNotice('교환글을 취소했어요.')
+  } catch (error) {
+    button.disabled = false
+    showNotice(error.message)
+  }
+})
+
+new ResizeObserver(centerArrows).observe(results)
+document.fonts.ready.then(centerArrows)
+refresh().catch(error => showNotice(error.message))
