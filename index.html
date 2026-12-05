@@ -33,6 +33,14 @@
       <div class="board">
         <form id="ingot-filter" class="filters" aria-labelledby="ingot-filter-heading">
           <h2 id="ingot-filter-heading">상대 교환 조건</h2>
+          <label class="trade-sort">Sort by
+            <select name="sort">
+              <option value="newest">Newest</option>
+              <option value="oldest">Oldest</option>
+              <option value="quantity-asc">Lowest quantity</option>
+              <option value="quantity-desc">Highest quantity</option>
+            </select>
+          </label>
           <label>Offering<select name="give"></select></label>
           <label>Looking for<select name="want"></select></label>
 
@@ -56,13 +64,20 @@
             <h2><span id="ingot-list-label">교환글</span> <span id="ingot-count"></span></h2>
             <button id="ingot-claim" type="button" hidden>이전 교환글 가져오기</button>
           </div>
-          <div class="columns" id="ingot-columns" aria-hidden="true" hidden>
+          <div class="columns columns-empty" id="ingot-columns" aria-hidden="true">
             <span>Offering</span>
             <span>Looking for</span>
             <span>Quantity</span>
             <span>Posted by</span>
           </div>
-          <ul id="ingot-results" aria-live="polite"></ul>
+          <div class="trade-viewport" id="ingot-viewport" role="region" aria-label="교환글 결과" tabindex="0">
+            <ul id="ingot-results" aria-live="polite"></ul>
+          </div>
+          <nav class="pagination" aria-label="교환글 페이지">
+            <button id="ingot-prev" type="button" disabled>Previous</button>
+            <span id="ingot-page" aria-live="polite">1 / 1</span>
+            <button id="ingot-next" type="button" disabled>Next</button>
+          </nav>
         </section>
       </div>
     </main>

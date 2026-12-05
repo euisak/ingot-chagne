@@ -14,12 +14,19 @@ const profileDialog = find('#ingot-profile')
 const profileForm = find('#ingot-profile-form')
 const claimButton = find('#ingot-claim')
 const results = find('#ingot-results')
+const viewport = find('#ingot-viewport')
+const previousPage = find('#ingot-prev')
+const nextPage = find('#ingot-next')
 const tabs = [...document.querySelectorAll('[data-view]')]
 const spriteClasses = ['corum', 'lifton', 'serent']
 const numberFormat = new Intl.NumberFormat('en-US')
-const emptyFilters = { give: '', want: '', amount: 0 }
+const emptyFilters = { give: '', want: '', amount: 0, sort: 'newest' }
 
 let trades = []
+let currentPage = 1
+let totalPages = 1
+let totalTrades = 0
+let listRequest = 0
 let activeView = 'all'
 let appliedFilters = emptyFilters
 let editingId = null
@@ -92,17 +99,6 @@ function quantityLabel(amount) {
   return sets + (sets === 1 ? ' Set' : ' Sets') + (pieces ? ' + ' + pieces : '')
 }
 
-function visibleTrades() {
-  if (activeView === 'mine') return trades.filter(trade => trade.mine)
-
-  // Search and display are both in the author's order: offering, then looking for.
-  const { give, want, amount } = appliedFilters
-  return trades.filter(trade => !trade.mine
-    && (!give || trade.give === give)
-    && (!want || trade.want === want)
-    && (!amount || trade.amount === amount))
-}
-
 function ore(mineral, label) {
   const badge = node('span', 'ore ' + spriteClasses[MINERALS.indexOf(mineral)], mineral)
   badge.setAttribute('aria-label', label + ': ' + mineral)
@@ -133,6 +129,12 @@ function tradeRow(trade) {
       actions.append(button)
     }
     menu.append(toggle, actions)
+    menu.addEventListener('toggle', () => {
+      if (!menu.open) return
+      // Keep a row menu inside the scrollable list when the trigger is near its bottom.
+      const remaining = viewport.getBoundingClientRect().bottom - toggle.getBoundingClientRect().bottom
+      menu.classList.toggle('opens-up', remaining < actions.offsetHeight + 8)
+    })
     author.append(menu)
   }
 
@@ -156,20 +158,47 @@ function centerArrows() {
 }
 
 function render() {
-  const shown = visibleTrades()
-  find('#ingot-count').textContent = shown.length
-  find('#ingot-columns').hidden = shown.length === 0
-  results.replaceChildren(...shown.map(tradeRow))
-  if (!shown.length) {
+  find('#ingot-count').textContent = totalTrades
+  find('#ingot-columns').classList.toggle('columns-empty', trades.length === 0)
+  results.replaceChildren(...trades.map(tradeRow))
+  if (!trades.length) {
     results.append(node('li', 'empty', activeView === 'mine'
       ? '아직 작성한 교환글이 없어요.' : '조건에 맞는 교환글이 없어요.'))
   }
+  find('#ingot-page').textContent = currentPage + ' / ' + totalPages
   centerArrows()
 }
 
-async function refresh() {
-  trades = await request('/trades')
-  render()
+function setListBusy(busy) {
+  results.setAttribute('aria-busy', String(busy))
+  previousPage.disabled = busy || currentPage <= 1
+  nextPage.disabled = busy || currentPage >= totalPages
+}
+
+async function refresh(page = currentPage, scrollToTop = false) {
+  // Ignore responses for an older tab or filter after a new list request starts.
+  const requestId = ++listRequest
+  const filters = activeView === 'all' ? appliedFilters : emptyFilters
+  const params = new URLSearchParams({ view: activeView, page, ...filters })
+  setListBusy(true)
+  try {
+    const data = await request('/trades/page?' + params)
+    if (requestId !== listRequest) return
+    trades = data.items
+    currentPage = data.page
+    totalPages = data.totalPages
+    totalTrades = data.total
+    if (scrollToTop || currentPage !== page) viewport.scrollTop = 0
+    render()
+  } catch (error) {
+    if (requestId === listRequest) throw error
+  } finally {
+    if (requestId === listRequest) setListBusy(false)
+  }
+}
+
+function loadPage(page) {
+  return refresh(page, true).catch(error => showNotice(error.message))
 }
 
 function renderAccount() {
@@ -184,12 +213,21 @@ function renderAccount() {
 }
 
 function selectView(view) {
+  if (activeView !== view) {
+    trades = []
+    currentPage = totalPages = 1
+    totalTrades = 0
+    find('#ingot-count').textContent = ''
+    find('#ingot-page').textContent = '1 / 1'
+    find('#ingot-columns').classList.add('columns-empty')
+    results.replaceChildren()
+  }
   activeView = view
   for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.view === view))
   filter.hidden = view === 'mine'
   find('#ingot-list-label').textContent = view === 'mine' ? '내 교환글' : '교환글'
   renderAccount()
-  render()
+  return refresh(1, true)
 }
 
 function showFormError(text) {
@@ -300,16 +338,20 @@ filter.addEventListener('submit', event => {
   event.preventDefault()
   const amount = syncInputs(filter, find('#ingot-filter-total'))
   if (amount === null) return
-  appliedFilters = { give: filter.elements.give.value, want: filter.elements.want.value, amount }
-  render()
+  appliedFilters = { give: filter.elements.give.value, want: filter.elements.want.value, amount, sort: filter.elements.sort.value }
+  loadPage(1)
 })
 filter.addEventListener('reset', () => queueMicrotask(() => {
   appliedFilters = emptyFilters
   syncInputs(filter, find('#ingot-filter-total'))
-  render()
+  loadPage(1)
 }))
 
-for (const tab of tabs) tab.addEventListener('click', () => selectView(tab.dataset.view))
+for (const tab of tabs) tab.addEventListener('click', () => {
+  if (activeView !== tab.dataset.view) selectView(tab.dataset.view).catch(error => showNotice(error.message))
+})
+previousPage.addEventListener('click', () => loadPage(currentPage - 1))
+nextPage.addEventListener('click', () => loadPage(currentPage + 1))
 postButton.addEventListener('click', () => openForm())
 find('#ingot-close').addEventListener('click', () => { if (!saving) dialog.close() })
 dialog.addEventListener('cancel', event => { if (saving) event.preventDefault() })
@@ -342,9 +384,9 @@ form.addEventListener('submit', async event => {
     saving = submitButton.disabled = false
   }
   dialog.close()
-  selectView('mine')
   try {
-    await refresh()
+    if (editingId) await refresh()
+    else await selectView('mine')
     showNotice('교환글을 저장했어요.')
   } catch {
     showNotice('교환글은 저장됐어요. 목록을 불러오려면 페이지를 새로고침해 주세요.')
@@ -367,8 +409,7 @@ results.addEventListener('click', async event => {
   button.disabled = true
   try {
     await request('/trades/' + trade.id, 'DELETE')
-    trades = trades.filter(post => post.id !== trade.id)
-    render()
+    await refresh()
     showNotice('교환글을 삭제했어요.')
   } catch (error) {
     button.disabled = false

@@ -1,5 +1,13 @@
 import { DatabaseSync } from 'node:sqlite'
 
+const PAGE_SIZE = 20
+const SORT_ORDERS = new Map([
+  ['newest', 't.created DESC, t.rowid DESC'],
+  ['oldest', 't.created ASC, t.rowid ASC'],
+  ['quantity-asc', 't.amount ASC, t.created DESC, t.rowid DESC'],
+  ['quantity-desc', 't.amount DESC, t.created DESC, t.rowid DESC'],
+])
+
 export function openTradeStore(path) {
   const db = new DatabaseSync(path)
   db.exec('PRAGMA busy_timeout = 5000')
@@ -27,13 +35,13 @@ export function openTradeStore(path) {
     throw error
   }
 
-  const list = db.prepare(`
+  const listing = `
     SELECT t.id, coalesce(p.nickname, t.nickname) AS nickname,
       coalesce(p.display_name, t.display_name) AS displayName,
       t.give, t.want, t.amount, t.owner = ? AS mine
     FROM trades t LEFT JOIN profiles p ON t.owner = p.owner
-    ORDER BY t.created DESC, t.rowid DESC
-  `)
+  `
+  const list = db.prepare(listing + ' ORDER BY ' + SORT_ORDERS.get('newest'))
   const insert = db.prepare(`
     INSERT INTO trades (id, owner, nickname, display_name, give, want, amount, created)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -59,6 +67,28 @@ export function openTradeStore(path) {
   return {
     list(owner) {
       return list.all(owner ?? '')
+    },
+    page(owner, { view, give, want, amount, sort, page }) {
+      const viewer = owner ?? ''
+      const conditions = [view === 'mine' ? 't.owner = ?' : 't.owner <> ?']
+      const values = [viewer]
+      // Apply the author's Offering / Looking for filters before counting or slicing.
+      if (view === 'all') {
+        for (const [column, value] of [['give', give], ['want', want], ['amount', amount]]) {
+          if (!value) continue
+          conditions.push('t.' + column + ' = ?')
+          values.push(value)
+        }
+      }
+      const where = ' WHERE ' + conditions.join(' AND ')
+      const order = SORT_ORDERS.get(sort) ?? SORT_ORDERS.get('newest')
+      const total = db.prepare('SELECT count(*) AS count FROM trades t' + where).get(...values).count
+      // If the last row on the last page is deleted, return the previous page.
+      const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+      const current = Math.min(page, totalPages)
+      const items = db.prepare(listing + where + ' ORDER BY ' + order + ' LIMIT ? OFFSET ?')
+        .all(viewer, ...values, PAGE_SIZE, (current - 1) * PAGE_SIZE)
+      return { items, total, page: current, totalPages }
     },
     create(id, owner, { nickname, displayName, give, want, amount }) {
       insert.run(id, owner, nickname, displayName, give, want, amount, Date.now())

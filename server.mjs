@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { openTradeStore } from './trade-store.mjs'
 import { createDiscordAuth } from './discord-auth.mjs'
-import { JAVA_NAME_PATTERN, MAX_QUANTITY, normalizeDisplayName, validPair } from './trade-rules.mjs'
+import { JAVA_NAME_PATTERN, MAX_QUANTITY, MINERALS, normalizeDisplayName, validPair } from './trade-rules.mjs'
 
 const data = new URL('./data/', import.meta.url)
 mkdirSync(data, { recursive: true })
@@ -83,6 +83,21 @@ function requireProfile(owner) {
   return profile
 }
 
+function readPage(params) {
+  const view = params.get('view') ?? 'all'
+  const give = params.get('give') ?? ''
+  const want = params.get('want') ?? ''
+  const amount = Number(params.get('amount') ?? 0)
+  const page = Number(params.get('page') ?? 1)
+  if (!['all', 'mine'].includes(view)
+    || (give && !MINERALS.includes(give)) || (want && !MINERALS.includes(want))
+    || !Number.isSafeInteger(amount) || amount < 0 || amount > MAX_QUANTITY
+    || !Number.isSafeInteger(page) || page < 1) {
+    throw new RequestError(400, '검색 조건이나 페이지 번호를 확인해 주세요.')
+  }
+  return { view, give, want, amount, page, sort: params.get('sort') }
+}
+
 createServer(async (req, res) => {
   try {
     const { pathname: path, searchParams } = new URL(req.url, 'http://localhost')
@@ -129,6 +144,9 @@ createServer(async (req, res) => {
       return sendJson(res, 200, { moved })
     }
     if (path === '/trades' && req.method === 'GET') return sendJson(res, 200, store.list(owner))
+    if (path === '/trades/page' && req.method === 'GET') {
+      return sendJson(res, 200, store.page(owner, readPage(searchParams)))
+    }
 
     const id = path.match(/^\/trades\/([a-f0-9-]{36})$/)?.[1]
     const creating = path === '/trades' && req.method === 'POST'
