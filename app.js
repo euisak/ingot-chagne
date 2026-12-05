@@ -125,7 +125,7 @@ function tradeRow(trade) {
     const toggle = node('summary', 'trade-menu-toggle', '⋮')
     toggle.setAttribute('aria-label', '교환글 작업')
     const actions = node('div', 'trade-actions')
-    for (const [action, label] of [['edit', '수정'], ['cancel', '등록 취소']]) {
+    for (const [action, label] of [['edit', '수정'], ['delete', '삭제']]) {
       const button = node('button', 'secondary', label)
       button.type = 'button'
       button.dataset.action = action
@@ -363,13 +363,13 @@ results.addEventListener('click', async event => {
     openForm(trade)
     return
   }
-  if (!window.confirm('이 교환글을 취소할까요?')) return
+  if (!window.confirm('이 교환글을 삭제할까요?')) return
   button.disabled = true
   try {
     await request('/trades/' + trade.id, 'DELETE')
     trades = trades.filter(post => post.id !== trade.id)
     render()
-    showNotice('교환글을 취소했어요.')
+    showNotice('교환글을 삭제했어요.')
   } catch (error) {
     button.disabled = false
     showNotice(error.message)

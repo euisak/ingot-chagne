@@ -142,6 +142,7 @@ label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
 }
 .trade-actions button { display: block; width: 100%; min-height: 38px; border: 0; text-align: left; font-size: 13px; }
 .trade-actions button:hover { background: var(--surface); }
+.trade-actions [data-action="delete"] { color: #b42318; }
 .empty { display: flex; align-items: center; justify-content: center; min-height: 150px; padding: 20px; background: var(--surface); color: var(--muted); border-radius: 11px; text-align: center; }
 .notice {
   position: fixed;
