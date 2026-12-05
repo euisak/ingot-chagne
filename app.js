@@ -224,7 +224,7 @@ function selectView(view) {
   }
   activeView = view
   for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.view === view))
-  filter.hidden = view === 'mine'
+  filter.inert = view === 'mine'
   find('#ingot-list-label').textContent = view === 'mine' ? '내 교환글' : '교환글'
   renderAccount()
   return refresh(1, true)
@@ -430,6 +430,11 @@ results.addEventListener('keydown', event => {
 })
 
 new ResizeObserver(centerArrows).observe(results)
+// Keep the page controls aligned when My posts uses the space normally taken by filters.
+new ResizeObserver(() => {
+  const height = filter.getBoundingClientRect().height + parseFloat(getComputedStyle(filter).marginBlockEnd)
+  filter.parentElement.style.setProperty('--filter-space', height + 'px')
+}).observe(filter)
 document.fonts.ready.then(centerArrows)
 
 async function start() {
