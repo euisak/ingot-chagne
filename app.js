@@ -272,7 +272,23 @@ function clearMatchWarning() {
 function appendMatchRows({ items, page, totalPages }) {
   find('#ingot-match-rows').append(...items.map(trade => {
     const author = trade.displayName || trade.nickname
-    return node('li', '', trade.give + ' → ' + trade.want + ' · Total ' + numberFormat.format(trade.amount) + ' · ' + author)
+    const card = node('button', 'match-card')
+    card.type = 'button'
+    card.setAttribute('aria-haspopup', 'dialog')
+    card.addEventListener('click', () => openTradeDetail(trade))
+
+    const pair = node('span', 'match-pair')
+    const arrow = node('span', 'match-arrow', '→')
+    arrow.setAttribute('aria-hidden', 'true')
+    pair.append(ore(trade.give, 'Offering'), arrow, ore(trade.want, 'Looking for'))
+
+    const summary = node('span', 'match-summary')
+    summary.append(node('span', '', author), node('span', 'match-total', 'Total ' + numberFormat.format(trade.amount)))
+    card.append(pair, summary)
+
+    const row = node('li', '')
+    row.append(card)
+    return row
   }))
   matchPage = page
   moreMatches.hidden = page >= totalPages
